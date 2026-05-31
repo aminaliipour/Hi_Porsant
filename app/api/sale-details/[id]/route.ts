@@ -29,8 +29,14 @@ export async function PUT(request: Request, { params }: { params: { id: string }
     }
 
     if (body.itemName) details.itemName = body.itemName
-    if (body.details) details.details = body.details
-    if (body.assignedMembers) details.assignedMembers = body.assignedMembers
+    if (body.details) {
+      details.details = body.details
+      details.markModified('details')
+    }
+    if (body.assignedMembers) {
+      details.assignedMembers = body.assignedMembers
+      details.markModified('assignedMembers')
+    }
 
     await details.save()
     return NextResponse.json(details)

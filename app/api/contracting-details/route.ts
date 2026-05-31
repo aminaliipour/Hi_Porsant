@@ -36,6 +36,7 @@ export async function POST(request: Request) {
     if (existingDetails) {
       // Update existing details
       existingDetails.details = details
+      existingDetails.markModified('details')
       await existingDetails.save()
       return NextResponse.json(existingDetails)
     } else {
