@@ -92,7 +92,7 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
       tempDiv.style.lineHeight = '1.6'
       tempDiv.style.color = '#000'
       tempDiv.style.background = '#fff'
-      tempDiv.style.padding = '40px'
+      tempDiv.style.padding = '0'
 
       document.body.appendChild(tempDiv)
 
@@ -227,7 +227,7 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
       tempDiv.style.fontFamily = 'Morabba, Arial, sans-serif'
       tempDiv.style.direction = 'rtl'
       tempDiv.style.boxSizing = 'border-box'
-      tempDiv.style.padding = '12px'
+      tempDiv.style.padding = '0'
       tempDiv.style.textRendering = 'optimizeLegibility' // بهبود رندر متن
       ;(tempDiv.style as any).webkitFontSmoothing = 'antialiased' // نرم‌تر کردن فونت
       document.body.appendChild(tempDiv)
@@ -238,7 +238,7 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
         useCORS: true,
         allowTaint: true,
         backgroundColor: '#ffffff',
-        width: 750,
+        width: 794,
         height: tempDiv.scrollHeight,
         logging: false,
         imageTimeout: 0,
@@ -380,16 +380,12 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
         td, th { word-break: break-word; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
         .pdf-container { box-sizing: border-box; max-width: 100%; }
       </style>
-      <div style="width: 794px; min-height: 800px; background: white; font-family: 'Morabba', 'Tahoma', 'Arial', sans-serif; font-size: 12px; direction: rtl; padding: 12px; box-sizing: border-box;" class="pdf-container">
+      <div style="width: 794px; min-height: 1000px; background: white; font-family: 'Morabba', 'Tahoma', 'Arial', sans-serif; font-size: 12px; direction: rtl; padding: 20px; box-sizing: border-box; margin: 0 auto;" class="pdf-container">
         
         <!-- هدر -->
-        <div style="background: linear-gradient(135deg, #FBCC0A, #FDD835); padding: 15px; border-radius: 6px; margin-bottom: 15px; position: relative;">
-          <div style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%);">
-            <img src="/factor_logo.png" alt="لوگو" style="width: 200px; height: auto; max-height: 200px; object-fit: contain; border-radius: 4px;" />
-          </div>
-          <div style="text-align: right; padding-right: 12px;">
-            <h1 style="color:rgb(42, 41, 41); font-size: 25px; margin: 0 0 5px 0; font-weight: bold; font-family: 'Morabba', Arial, sans-serif;">فیش حقوق و دستمزد${archiveName ? ` - ${archiveName}` : ''}</h1>
-            <h2 style="color:rgb(42, 42, 42); font-size: 15px; margin: 0; font-weight: normal; font-family: 'Morabba', Arial, sans-serif;">شرکت Hi Architect</h2>
+        <div style="background: linear-gradient(135deg, #FBCC0A, #FDD835); padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+          <div style="text-align: center;">
+            <h1 style="color:rgb(42, 41, 41); font-size: 25px; margin: 0; font-weight: bold; font-family: 'Morabba', Arial, sans-serif;">فیش حقوق و دستمزد${archiveName ? ` - ${archiveName}` : ''}</h1>
           </div>
         </div>
 
@@ -522,7 +518,6 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
         <!-- فوتر -->
         <div style="margin-top: 20px; padding-top: 12px; border-top: 2px solid #FBCC0A; text-align: center; color: #58595B; font-size: 9px; font-family: 'Morabba', Arial, sans-serif;">
           <p style="margin: 2px 0; font-family: 'Morabba', Arial, sans-serif;">📅 تاریخ تولید: ${new Date().toLocaleString('fa-IR')} | 📋 شماره صفحه: ۱</p>
-          <p style="margin: 2px 0; font-weight: bold; color:rgb(29, 28, 28); background: padding: 2px 8px; border-radius: 3px; display: inline-block; font-family: 'Morabba', Arial, sans-serif;">🏢 شرکت Hi Architect - سیستم مدیریت پروژه</p>
         </div>
       </div>
     `
