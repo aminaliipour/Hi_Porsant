@@ -9,22 +9,44 @@ export async function GET(request: Request) {
     const archiveId = searchParams.get("archiveId")
     const projectId = searchParams.get("projectId")
 
-    let query: any = {}
-    if (archiveId) query.archiveId = archiveId
-    if (projectId) query.projectId = projectId
+    // دریافت اطلاعات پروژه‌ها برای مقایسه
+    const { Project } = await import("@/lib/models")
+    
+    console.log(`📊 GET /api/project-incomes called with: archiveId=${archiveId}, projectId=${projectId}`)
 
     let incomes;
-    if (archiveId) {
-      incomes = await ProjectIncome.find()
-        .populate({
-          path: 'projectId',
-          match: { archiveId: archiveId },
-          select: 'archiveId'
+    
+    // اگر projectId ارسال شده، مستقیماً آن را جستجو کن
+    if (projectId) {
+      incomes = await ProjectIncome.find({ projectId }).lean()
+      console.log(`✅ Found ${incomes.length} income(s) for projectId=${projectId}`)
+    }
+    // اگر archiveId ارسال شده
+    else if (archiveId) {
+      // روش 1: درآمدهایی که پروژه‌شان این archiveId داشته باشند
+      const projectsWithArchive = await Project.find({ archiveId }).select('_id').lean()
+      const projectIds = projectsWithArchive.map((p: any) => p._id)
+      
+      incomes = await ProjectIncome.find({
+        projectId: { $in: projectIds }
+      }).lean()
+      
+      console.log(`✅ Found ${incomes.length} income(s) for archiveId=${archiveId}`)
+    }
+    // اگر هیچ فیلتر ارسال نشده، تمام درآمدها را دریافت کن (اعم از archiveId داشتن یا نداشتن)
+    else {
+      incomes = await ProjectIncome.find().lean()
+      console.log(`✅ Found ${incomes.length} income(s) total`)
+      
+      // اضافی log برای دیباگ
+      if (incomes.length > 0) {
+        console.log("First income details:", {
+          _id: (incomes[0] as any)._id,
+          projectId: (incomes[0] as any).projectId,
+          totalIncome: (incomes[0] as any).totalIncome,
+          archiveId: (incomes[0] as any).archiveId
         })
-        .lean()
-        .then(results => results.filter(income => income.projectId)) // فیلتر کردن مواردی که projectId پیدا شده
-    } else {
-      incomes = await ProjectIncome.find(query).lean()
+      }
     }
 
     // تبدیل details از Map به Object

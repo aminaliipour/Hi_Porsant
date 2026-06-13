@@ -71,6 +71,7 @@ export default function SystemTab() {
   const [loading, setLoading] = useState(true)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [isIncomeDialogOpen, setIsIncomeDialogOpen] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(Date.now())
   const { toast } = useToast()
   const [taxDialogOpen, setTaxDialogOpen] = useState(false)
   const [projectTaxes, setProjectTaxes] = useState<any[]>([])
@@ -96,15 +97,45 @@ export default function SystemTab() {
       const projectsResponse = await fetch(projectsUrl)
       const projectsData = await projectsResponse.json()
       setProjects(projectsData)
+      console.log("✅ Projects fetched:", projectsData.map(p => ({ id: p._id, name: p.name, archiveId: p.archiveId })))
 
-      // دریافت درآمدهای پروژه‌ها
-      let incomesUrl = "/api/project-incomes"
-      if (archiveId) incomesUrl += `?archiveId=${archiveId}`
-      const incomesResponse = await fetch(incomesUrl)
-      const incomesData = await incomesResponse.json()
-      if (!Array.isArray(incomesData)) {
-        throw new Error("دریافت اطلاعات درآمد پروژه‌ها با خطا مواجه شد")
+      // دریافت درآمدهای تمام پروژه‌های فعال
+      // بجای جستجو بر اساس archiveId، تک تک پروژه‌ها را درخواست کنیم
+      console.log("📥 Fetching incomes for all projects...")
+      let incomesData: any[] = []
+      
+      // اول سعی کن همه درآمدها را بدون فیلتر دریافت کن
+      try {
+        const allIncomesUrl = "/api/project-incomes"
+        const allIncomesResponse = await fetch(allIncomesUrl)
+        const allIncomes = await allIncomesResponse.json()
+        console.log("✅ All incomes fetched (no filter):", allIncomes.length)
+        
+        if (Array.isArray(allIncomes)) {
+          // فیلتر کن فقط برای پروژه‌های فعال
+          console.log("Filtering incomes, projects to match:", projectsData.map((p: any) => p._id))
+          incomesData = allIncomes.filter((income: any) => {
+            const incomeProjectId = income.projectId?.toString?.() || income.projectId
+            const isForActiveProject = projectsData.some((p: any) => {
+              const projectId = p._id?.toString?.() || p._id
+              const match = incomeProjectId === projectId
+              if (!match && income.projectId) {
+                console.log(`Mismatch: income.projectId=${incomeProjectId} (type: ${typeof incomeProjectId}) vs project._id=${projectId} (type: ${typeof projectId})`)
+              }
+              return match
+            })
+            console.log(`  - Income ${income._id}: projectId=${incomeProjectId}, isActive=${isForActiveProject}`)
+            return isForActiveProject
+          })
+          console.log("✅ Filtered incomes for active projects:", incomesData.length)
+        }
+      } catch (error) {
+        console.error("Error fetching all incomes:", error)
       }
+      
+      console.log("✅ Incomes fetched (count):", incomesData.length)
+      console.log("✅ Incomes raw data:", incomesData)
+      
       setProjectIncomes(incomesData)
       
       // لاگ برای دیباگ
@@ -335,7 +366,11 @@ export default function SystemTab() {
   }
 
   const getProjectIncome = (projectId: string) => {
-    return projectIncomes.find(income => income.projectId === projectId)
+    return projectIncomes.find(income => {
+      const incomeProjectId = income.projectId?.toString?.() || income.projectId
+      const compareProjectId = projectId?.toString?.() || projectId
+      return incomeProjectId === compareProjectId
+    })
   }
 
   const calculateProjectTotalIncome = (income: ProjectIncome | undefined) => {
@@ -402,24 +437,31 @@ export default function SystemTab() {
                   </div>
                 ) : (
                   projects.map((project) => {
-                    const income = projectIncomes.find((inc) => inc.projectId === project._id)
+                    const income = projectIncomes.find((inc) => {
+                      const incomeProjectId = inc.projectId?.toString?.() || inc.projectId
+                      const compareProjectId = project._id?.toString?.() || project._id
+                      return incomeProjectId === compareProjectId
+                    })
+                    console.log(`🔍 Project ${project.name} (${project._id}): income = ${income ? income._id : 'NOT FOUND'}, totalIncome = ${income?.totalIncome || 0}`)
                     return (
-                      <div key={project._id} className="grid grid-cols-1 gap-1 p-2 bg-muted/30 rounded-lg">
+                      <div key={project._id} className="grid grid-cols-1 gap-2 p-3 bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-800">
                         <div className="flex justify-between items-center">
-                          <div className="space-y-0.5">
-                            <div className="text-sm font-medium">{project.name}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {income && (
-                                <span className="mr-2">
+                          <div className="space-y-1 flex-1">
+                            <div className="text-base font-semibold text-gray-900 dark:text-gray-100">{project.name}</div>
+                            <div className="text-lg font-bold text-green-600 dark:text-green-400">
+                              {income ? (
+                                <>
                                   درآمد: {formatNumber(calculateProjectTotalIncome(income))} ریال
-                                </span>
+                                </>
+                              ) : (
+                                <span className="text-sm text-gray-400">هنوز درآمدی ثبت نشده</span>
                               )}
                             </div>
                           </div>
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            className="h-8"
+                            className="h-9 px-4 border-blue-300 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50"
                             onClick={() => handleProjectClick(project)}
                           >
                             {income ? 'ویرایش درآمد' : 'ثبت درآمد'}
@@ -539,18 +581,49 @@ export default function SystemTab() {
         <ProjectIncomeDialog
           project={selectedProject}
           open={isIncomeDialogOpen}
-          onOpenChange={setIsIncomeDialogOpen}
+          onOpenChange={(open) => {
+            setIsIncomeDialogOpen(open)
+            
+            // هنگام بسته شدن Dialog، فوری رفرش کن
+            if (!open) {
+              console.log("🔄 Dialog closed, starting immediate refresh...")
+              const stored = localStorage.getItem("activeArchive")
+              let archiveId = ""
+              if (stored) {
+                try {
+                  archiveId = JSON.parse(stored)._id
+                } catch {}
+              }
+              
+              // رفرش فوری
+              setTimeout(() => {
+                fetchData(archiveId)
+              }, 100)
+            }
+          }}
           onSave={() => {
-            // دریافت آرشیو فعال و بازخوانی داده‌ها فقط برای همان آرشیو
+            // فوری آپ‌دیت درآمد بدون صفحه رفرش
             const stored = localStorage.getItem("activeArchive")
             let archiveId = ""
             if (stored) {
               try {
                 archiveId = JSON.parse(stored)._id
+                console.log("🔄 onSave: Refetching data with archiveId:", archiveId)
               } catch {}
+            } else {
+              console.log("🔄 onSave: No activeArchive found, fetching all data")
             }
+            
+            // رفرش فوری
+            console.log("🔄 Starting immediate refresh...")
             fetchData(archiveId)
             fetchProjectTaxes(archiveId)
+            
+            // اضافی: رفرش دوباره بعد از 500ms برای اطمینان
+            setTimeout(() => {
+              console.log("🔄 Secondary refresh after 500ms...")
+              fetchData(archiveId)
+            }, 500)
           }}
         />
       )}
