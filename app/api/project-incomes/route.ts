@@ -72,7 +72,10 @@ export async function GET(request: Request) {
         itemFixedValues: income.itemFixedValues instanceof Map ? 
           Object.fromEntries(income.itemFixedValues) : 
           (typeof income.itemFixedValues === 'function' ? 
-            income.itemFixedValues.toObject() : income.itemFixedValues || income.itemFixedValues)
+            income.itemFixedValues.toObject() : income.itemFixedValues || income.itemFixedValues),
+        designAllocations: (income as any).designAllocations instanceof Map
+          ? Object.fromEntries((income as any).designAllocations)
+          : ((income as any).designAllocations || {})
       }
       
       // لاگ اضافی برای بررسی Map transformations
@@ -170,6 +173,9 @@ export async function POST(request: Request) {
         existingIncome.itemFixedValues = body.itemFixedValues || {}
         console.log("🔥 UPDATED existingIncome.itemFixedValues:", existingIncome.itemFixedValues)
       }
+      if (body.designAllocations !== undefined) {
+        ;(existingIncome as any).designAllocations = body.designAllocations || {}
+      }
       const savedIncome = await existingIncome.save()
       console.log("🔥 SAVED income with itemCalculationType:", savedIncome.itemCalculationType)
       console.log("🔥 SAVED income with itemFixedValues:", savedIncome.itemFixedValues)
@@ -213,6 +219,7 @@ export async function POST(request: Request) {
         fixedValues: body.fixedValues || {},
         itemCalculationType: body.itemCalculationType || {},
         itemFixedValues: body.itemFixedValues || {},
+        designAllocations: body.designAllocations || {},
       })
 
       const savedIncome = await income.save()

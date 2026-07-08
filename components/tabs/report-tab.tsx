@@ -47,6 +47,9 @@ export default function ReportTab() {
     totalOfficeShare: number,
     netSystemShare: number
   } | null>(null)
+  const [designAllocationTotals, setDesignAllocationTotals] = useState<Record<string, number>>({})
+
+  const DESIGN_ALLOC_NAMES = ['ارجاع', 'طراحی', 'هزینه‌ها', 'دفتر', 'شریک'] as const
 
   useEffect(() => {
     // دریافت آرشیو فعال
@@ -141,6 +144,24 @@ export default function ReportTab() {
           totalRawIncome = projectIncomes.reduce((sum: number, p: any) => sum + (p.totalRawIncome || 0), 0);
           totalSystemShare = projectIncomes.reduce((sum: number, p: any) => sum + (p.totalSystemShare || 0), 0);
           totalOfficeShare = projectIncomes.reduce((sum: number, p: any) => sum + (p.totalIncome || 0), 0);
+
+          // محاسبه مجموع تخصیص‌های درآمد طراحی از تمام پروژه‌ها
+          const allocTotals: Record<string, number> = {}
+          DESIGN_ALLOC_NAMES.forEach(n => { allocTotals[n] = 0 })
+          for (const income of projectIncomes) {
+            const allocs = (income as any).designAllocations || {}
+            const totalDesign = (income as any).fixedValues?.['طراحی'] || 0
+            if (totalDesign <= 0) continue
+            for (const name of DESIGN_ALLOC_NAMES) {
+              const alloc = allocs[name]
+              if (!alloc?.enabled || !alloc.value) continue
+              const amount = alloc.type === 'percent'
+                ? Math.round(totalDesign * alloc.value / 100)
+                : (alloc.value as number)
+              allocTotals[name] += amount
+            }
+          }
+          setDesignAllocationTotals(allocTotals)
         }
       } catch (err) {
         console.error('Error fetching project incomes:', err);
@@ -541,6 +562,44 @@ export default function ReportTab() {
           totalOfficeShare={summary.totalOfficeShare}
           netSystemShare={summary.netSystemShare}
         />
+      )}
+
+      {/* مجموع تخصیص‌های درآمد طراحی */}
+      {Object.values(designAllocationTotals).some(v => v > 0) && (
+        <Card className="shadow-lg">
+          <CardHeader>
+            <CardTitle className="text-right text-lg font-bold">مجموع تخصیص‌های درآمد طراحی</CardTitle>
+            <CardDescription className="text-right">
+              جمع تخصیص‌های داده‌شده در بخش طراحی از تمام پروژه‌ها
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {DESIGN_ALLOC_NAMES.map(name => (
+                      <TableHead key={name} className="text-center font-bold">{name}</TableHead>
+                    ))}
+                    <TableHead className="text-center font-bold">مجموع کل</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow>
+                    {DESIGN_ALLOC_NAMES.map(name => (
+                      <TableCell key={name} className={`text-center font-semibold ${designAllocationTotals[name] > 0 ? 'text-purple-700' : 'text-gray-400'}`}>
+                        {(designAllocationTotals[name] || 0).toLocaleString()} ریال
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-center font-bold text-purple-900">
+                      {Object.values(designAllocationTotals).reduce((a, b) => a + b, 0).toLocaleString()} ریال
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   )
