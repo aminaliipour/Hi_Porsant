@@ -14,6 +14,9 @@ export interface IProjectIncome extends Document {
   itemCalculationType?: Record<string, 'variable' | 'fixed'>
   itemFixedValues?: Record<string, number>
   designAllocations?: Record<string, any>
+  designPaymentEnabled?: boolean
+  designPaymentPercentage?: number
+  designPaidPercentage?: number
   // مقادیر خام (قبل از کسر درصد سیستم)
   rawPurchaseProfit: number
   rawDesignProfit: number
@@ -44,6 +47,9 @@ const ProjectIncomeSchema: Schema = new Schema(
     itemCalculationType: { type: Schema.Types.Mixed, default: {} },
     itemFixedValues: { type: Schema.Types.Mixed, default: {} },
     designAllocations: { type: Schema.Types.Mixed, default: {} },
+    designPaymentEnabled: { type: Boolean, default: false },
+    designPaymentPercentage: { type: Number, default: 0 },
+    designPaidPercentage: { type: Number, default: 0 },
     // مقادیر خام (قبل از کسر درصد سیستم)
     rawPurchaseProfit: { type: Number, default: 0 },
     rawDesignProfit: { type: Number, default: 0 },

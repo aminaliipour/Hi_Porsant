@@ -28,8 +28,8 @@ export async function GET(
         ProjectSection.find({ archiveId }, { _id: 1, projectId: 1, archiveId: 1 }).lean() : 
         ProjectSection.find({}, { _id: 1, projectId: 1 }).lean(),
       archiveId ? 
-        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, archiveId: 1 }).lean() : 
-        ProjectIncome.find({}, { projectId: 1, details: 1 }).lean()
+        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, archiveId: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean() : 
+        ProjectIncome.find({}, { projectId: 1, details: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean()
     ])
 
     console.timeEnd('Database Queries')
@@ -148,10 +148,13 @@ export async function GET(
           sectionName: name,
           itemName: itemName || "",
           fieldName: field,
-          income: value, // مقدار از project-income (قبلاً پردازش شده)
+          income: value,
           weight: weightValue,
           systemPercent: systemPercentValue,
-          commission: commissionAmount
+          commission: commissionAmount,
+          ...(name === 'طراحی' && income.designPaymentEnabled && income.designPaymentPercentage > 0
+            ? { designPaymentPercentage: income.designPaymentPercentage }
+            : {})
         })
       }
     }
@@ -420,7 +423,11 @@ export async function GET(
 
               if (project && income) {
                 const key = `${name}_${field}`
-                const value = income.details?.[key]?.value || 0
+                const rawValue = income.details?.[key]?.value || 0
+                // اگر درصد دریافتی فعال باشد، پورسانت فقط روی همان درصد محاسبه می‌شود
+                const value = (name === 'طراحی' && income.designPaymentEnabled && income.designPaymentPercentage > 0)
+                  ? Math.round(rawValue * income.designPaymentPercentage / 100)
+                  : rawValue
                 const weightValue = redistributedWeights.get(field) || 0
                 const systemPercentValue = getSystemPercentForProject(project, percentField)
                 

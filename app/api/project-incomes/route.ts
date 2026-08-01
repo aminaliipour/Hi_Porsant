@@ -75,7 +75,10 @@ export async function GET(request: Request) {
             income.itemFixedValues.toObject() : income.itemFixedValues || income.itemFixedValues),
         designAllocations: (income as any).designAllocations instanceof Map
           ? Object.fromEntries((income as any).designAllocations)
-          : ((income as any).designAllocations || {})
+          : ((income as any).designAllocations || {}),
+        designPaymentEnabled: (income as any).designPaymentEnabled || false,
+        designPaymentPercentage: (income as any).designPaymentPercentage || 0,
+        designPaidPercentage: (income as any).designPaidPercentage || 0,
       }
       
       // لاگ اضافی برای بررسی Map transformations
@@ -176,6 +179,15 @@ export async function POST(request: Request) {
       if (body.designAllocations !== undefined) {
         ;(existingIncome as any).designAllocations = body.designAllocations || {}
       }
+      if (body.designPaymentEnabled !== undefined) {
+        ;(existingIncome as any).designPaymentEnabled = body.designPaymentEnabled
+      }
+      if (body.designPaymentPercentage !== undefined) {
+        ;(existingIncome as any).designPaymentPercentage = body.designPaymentPercentage
+      }
+      if (body.designPaidPercentage !== undefined) {
+        ;(existingIncome as any).designPaidPercentage = body.designPaidPercentage
+      }
       const savedIncome = await existingIncome.save()
       console.log("🔥 SAVED income with itemCalculationType:", savedIncome.itemCalculationType)
       console.log("🔥 SAVED income with itemFixedValues:", savedIncome.itemFixedValues)
@@ -220,6 +232,9 @@ export async function POST(request: Request) {
         itemCalculationType: body.itemCalculationType || {},
         itemFixedValues: body.itemFixedValues || {},
         designAllocations: body.designAllocations || {},
+        designPaymentEnabled: body.designPaymentEnabled || false,
+        designPaymentPercentage: body.designPaymentPercentage || 0,
+        designPaidPercentage: body.designPaidPercentage || 0,
       })
 
       const savedIncome = await income.save()

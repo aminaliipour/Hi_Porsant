@@ -83,6 +83,11 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
   const [itemFixedInputValues, setItemFixedInputValues] = useState<Record<string, string>>({})
   // تخصیص درآمد طراحی
   const [designAllocations, setDesignAllocations] = useState<Record<DesignAllocationKey, DesignAllocation>>(getDefaultDesignAllocations())
+  // درصد دریافتی طراحی
+  const [designPaymentEnabled, setDesignPaymentEnabled] = useState(false)
+  const [designPaymentPercentage, setDesignPaymentPercentage] = useState(0)
+  const [designPaymentPercentageInput, setDesignPaymentPercentageInput] = useState('')
+  const [designPaidPercentage, setDesignPaidPercentage] = useState(0)
   const { toast } = useToast()
 
   // تابع فرمت‌دهی اعداد با کاما (دستی)
@@ -480,6 +485,12 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
           setDesignAllocations(getDefaultDesignAllocations())
         }
 
+        // بارگذاری تنظیمات درصد دریافتی
+        setDesignPaymentEnabled(incomeData.designPaymentEnabled || false)
+        setDesignPaymentPercentage(incomeData.designPaymentPercentage || 0)
+        setDesignPaymentPercentageInput(incomeData.designPaymentPercentage ? String(incomeData.designPaymentPercentage) : '')
+        setDesignPaidPercentage(incomeData.designPaidPercentage || 0)
+
         setIncomeValues(values)
         console.log("🔥 Final incomeValues set:", values)
         
@@ -494,6 +505,10 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
         setItemCalculationType({})
         setItemFixedValues({})
         setDesignAllocations(getDefaultDesignAllocations())
+        setDesignPaymentEnabled(false)
+        setDesignPaymentPercentage(0)
+        setDesignPaymentPercentageInput('')
+        setDesignPaidPercentage(0)
         // تنها inputValues موقت را پاک کن
         setInputValues({})
       }
@@ -762,8 +777,9 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
     if (numericValue > 0) {
       const systemPercentage = getProjectPercentage(sectionName)
       // برای طراحی، مبلغ تخصیص‌ها را از کل کم می‌کنیم
+      const effectiveBase = sectionName === 'طراحی' ? getEffectiveDesignBase(numericValue) : numericValue
       const valueForFields = sectionName === 'طراحی'
-        ? computeDesignRemaining(designAllocations, numericValue)
+        ? computeDesignRemaining(designAllocations, effectiveBase)
         : numericValue
       const finalFixedValue = Math.round(valueForFields * (1 - systemPercentage / 100))
       
@@ -850,6 +866,9 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
     return Math.max(0, totalDesign - computeDesignTotalAllocated(allocations, totalDesign))
   }
 
+  // درصد دریافتی فقط اطلاعاتی است و روی محاسبات تأثیر ندارد
+  const getEffectiveDesignBase = (rawTotal: number): number => rawTotal
+
   // به‌روزرسانی فیلدهای طراحی بر اساس مبلغ باقی‌مانده پس از تخصیص
   const applyDesignAllocations = (allocations: Record<DesignAllocationKey, DesignAllocation>, totalDesign: number) => {
     if (calculationType['طراحی'] !== 'fixed' || totalDesign <= 0) return
@@ -871,7 +890,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
       [key]: { ...designAllocations[key], enabled: !designAllocations[key].enabled }
     }
     setDesignAllocations(newAlloc)
-    applyDesignAllocations(newAlloc, fixedValues['طراحی'] || 0)
+    applyDesignAllocations(newAlloc, getEffectiveDesignBase(fixedValues['طراحی'] || 0))
   }
 
   const handleDesignAllocationTypeChange = (key: DesignAllocationKey, type: 'percent' | 'amount') => {
@@ -880,7 +899,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
       [key]: { ...designAllocations[key], type, value: 0, inputValue: '' }
     }
     setDesignAllocations(newAlloc)
-    applyDesignAllocations(newAlloc, fixedValues['طراحی'] || 0)
+    applyDesignAllocations(newAlloc, getEffectiveDesignBase(fixedValues['طراحی'] || 0))
   }
 
   const handleDesignAllocationValueChange = (key: DesignAllocationKey, rawInput: string) => {
@@ -892,7 +911,21 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
       [key]: { ...designAllocations[key], value: numericValue, inputValue: formattedValue }
     }
     setDesignAllocations(newAlloc)
-    applyDesignAllocations(newAlloc, fixedValues['طراحی'] || 0)
+    applyDesignAllocations(newAlloc, getEffectiveDesignBase(fixedValues['طراحی'] || 0))
+  }
+
+  // مدیریت تغییر وضعیت درصد دریافتی
+  const handleDesignPaymentToggle = () => {
+    setDesignPaymentEnabled(prev => !prev)
+  }
+
+  const handleDesignPaymentPercentageChange = (rawInput: string) => {
+    const numericOnly = rawInput.replace(/[^\d]/g, '')
+    const maxAllowed = Math.max(0, 100 - designPaidPercentage)
+    const parsed = numericOnly === '' ? 0 : parseInt(numericOnly, 10)
+    const numericValue = Math.min(maxAllowed, parsed)
+    setDesignPaymentPercentage(numericValue)
+    setDesignPaymentPercentageInput(numericOnly === '' ? '' : String(numericValue))
   }
   // ===== پایان توابع تخصیص طراحی =====
 
@@ -1082,9 +1115,13 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
           // در حالت ثابت: مقدار ثابت به عنوان مقدار خام
           const fixedAmount = fixedValues[section.sectionName] || 0
           const systemPercentage = getProjectPercentage(section.sectionName)
+          // برای طراحی، مبلغ موثر را محاسبه کن (با درصد دریافتی)
+          const effectiveDesignBase = section.sectionName === 'طراحی'
+            ? getEffectiveDesignBase(fixedAmount)
+            : fixedAmount
           // برای طراحی، مبلغ تخصیص‌ها را از کل کم می‌کنیم
           const amountForFields = section.sectionName === 'طراحی'
-            ? computeDesignRemaining(designAllocations, fixedAmount)
+            ? computeDesignRemaining(designAllocations, effectiveDesignBase)
             : fixedAmount
           const finalFixedValue = amountForFields * (1 - systemPercentage / 100)
           
@@ -1114,8 +1151,14 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
           }
           
           if (section.sectionName === "طراحی") {
-            rawSectionTotals.rawDesignProfit = amountForFields // مقدار خام (بعد از کسر تخصیص‌ها)
-            sectionTotals.designProfit = finalFixedValue // مقدار نهایی
+            // در پروژه کپی‌شده درآمد صفر است — فقط پورسانت اعضا محاسبه می‌شود
+            if (designPaymentEnabled && designPaidPercentage > 0) {
+              rawSectionTotals.rawDesignProfit = 0
+              sectionTotals.designProfit = 0
+            } else {
+              rawSectionTotals.rawDesignProfit = amountForFields
+              sectionTotals.designProfit = finalFixedValue
+            }
           } else if (section.sectionName === "پیمانکاری") {
             rawSectionTotals.rawContractingProfit = amountForFields
             sectionTotals.contractingProfit = finalFixedValue
@@ -1223,6 +1266,9 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
         itemCalculationType: itemCalculationType, // ذخیره نوع محاسبه (ثابت/متغیر) برای آیتم‌ها
         itemFixedValues: itemFixedValues, // ذخیره مقادیر ثابت برای آیتم‌ها
         designAllocations: designAllocations, // ذخیره تخصیص‌های درآمد طراحی
+        designPaymentEnabled,
+        designPaymentPercentage,
+        designPaidPercentage,
       }
       
       console.log("Full request body:", requestBody)
@@ -1538,6 +1584,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                           <div className="bg-gradient-to-r from-blue-50 to-green-50 rounded-lg p-4 border border-blue-200">
                             <p className="text-sm text-blue-700 font-medium mb-2">
                               💡 مقدار ثابت: {formatNumber(fixedValues[section.sectionName] || 0)} ریال
+                
                             </p>
                             <p className="text-sm text-gray-600">
                               پس از کسر {getProjectPercentage(section.sectionName)}% سیستم: <span className="font-bold text-green-600">
@@ -1547,9 +1594,25 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                                 } ریال
                               </span>
                             </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              این مقدار به طور خودکار در همه فیلدهای فعال قرار داده شده است
-                            </p>
+                            {section.sectionName === 'طراحی' && designPaymentEnabled && designPaidPercentage > 0 && (
+                              <div className="mt-2 pt-2 border-t border-amber-300">
+                                <p className="text-xs text-amber-700 font-semibold">⚠️ پروژه کپی‌شده — درآمد در آرشیو اصلی محاسبه شده</p>
+                                {designPaymentPercentage > 0 && (
+                                  <p className="text-sm text-amber-800 font-bold mt-1">
+                                    سهم دفتر این دوره: {formatNumber(Math.round(
+                                      computeDesignRemaining(designAllocations, fixedValues['طراحی'] || 0)
+                                      * designPaymentPercentage / 100
+                                      * getProjectPercentage('طراحی') / 100
+                                    ))} ریال
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                            {!(section.sectionName === 'طراحی' && designPaymentEnabled && designPaidPercentage > 0) && (
+                              <p className="text-xs text-gray-500 mt-1">
+                                این مقدار به طور خودکار در همه فیلدهای فعال قرار داده شده است
+                              </p>
+                            )}
                           </div>
                         )}
 
@@ -1563,7 +1626,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                             <div className="p-3 space-y-2 bg-white">
                               {DESIGN_ALLOCATION_NAMES.map(key => {
                                 const alloc = designAllocations[key]
-                                const totalDesign = fixedValues['طراحی'] || 0
+                                const totalDesign = getEffectiveDesignBase(fixedValues['طراحی'] || 0)
                                 const amount = computeDesignAllocationAmount(key, alloc, totalDesign)
                                 return (
                                   <div key={key} className={`flex items-center gap-3 p-2 rounded-lg border transition-colors ${alloc.enabled ? 'bg-purple-50 border-purple-200' : 'bg-gray-50 border-gray-100'}`}>
@@ -1611,16 +1674,16 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                                   <div className="flex justify-between text-gray-600">
                                     <span>مجموع تخصیص‌ها:</span>
                                     <span className="font-medium text-red-600">
-                                      {formatNumber(computeDesignTotalAllocated(designAllocations, fixedValues['طراحی'] || 0))} ریال
+                                      {formatNumber(computeDesignTotalAllocated(designAllocations, getEffectiveDesignBase(fixedValues['طراحی'] || 0)))} ریال
                                     </span>
                                   </div>
                                   <div className="flex justify-between font-medium text-blue-700">
                                     <span>باقی‌مانده برای طراحی:</span>
-                                    <span>{formatNumber(computeDesignRemaining(designAllocations, fixedValues['طراحی'] || 0))} ریال</span>
+                                    <span>{formatNumber(computeDesignRemaining(designAllocations, getEffectiveDesignBase(fixedValues['طراحی'] || 0)))} ریال</span>
                                   </div>
                                   <div className="flex justify-between font-medium text-green-700">
                                     <span>پس از کسر {getProjectPercentage('طراحی')}% سیستم:</span>
-                                    <span>{formatNumber(Math.round(computeDesignRemaining(designAllocations, fixedValues['طراحی'] || 0) * (1 - getProjectPercentage('طراحی') / 100)))} ریال</span>
+                                    <span>{formatNumber(Math.round(computeDesignRemaining(designAllocations, getEffectiveDesignBase(fixedValues['طراحی'] || 0)) * (1 - getProjectPercentage('طراحی') / 100)))} ریال</span>
                                   </div>
                                 </div>
                               )}
@@ -1677,6 +1740,63 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                             )
                           })}
                         </div>
+
+                        {/* درصد دریافتی - فقط برای طراحی در حالت ثابت */}
+                        {section.sectionName === 'طراحی' && calculationType['طراحی'] === 'fixed' && (
+                          <div className="mt-4 border border-emerald-200 rounded-lg overflow-hidden">
+                            <div className="bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2.5 flex items-center gap-3">
+                              <Checkbox
+                                checked={designPaymentEnabled}
+                                onCheckedChange={handleDesignPaymentToggle}
+                                id="design-payment-enabled"
+                              />
+                              <label htmlFor="design-payment-enabled" className="text-sm font-medium text-emerald-800 dark:text-emerald-300 cursor-pointer select-none">
+                                درصد دریافتی
+                              </label>
+                              {designPaymentEnabled && (
+                                <div className="flex items-center gap-2 mr-2">
+                                  <Input
+                                    type="text"
+                                    className="w-20 h-7 text-sm text-center"
+                                    value={designPaymentPercentageInput}
+                                    onChange={(e) => handleDesignPaymentPercentageChange(e.target.value)}
+                                    placeholder="درصد"
+                                    maxLength={3}
+                                  />
+                                  <span className="text-sm text-emerald-700 dark:text-emerald-400 font-medium">%</span>
+                                </div>
+                              )}
+                            </div>
+                            {designPaymentEnabled && (
+                              <div className="p-3 bg-white dark:bg-gray-900 space-y-1.5">
+                                {designPaidPercentage > 0 && (
+                                  <div className="text-xs text-gray-500">
+                                    قبلاً پرداخت شده:&nbsp;
+                                    <span className="text-orange-600 font-semibold">{designPaidPercentage}%</span>
+                                    &nbsp;|&nbsp; قابل پرداخت این دوره:&nbsp;
+                                    <span className="text-blue-600 font-semibold">{100 - designPaidPercentage}%</span>
+                                  </div>
+                                )}
+                                {designPaymentPercentage > 0 && (
+                                  <>
+                                    <div className="text-sm text-gray-700 dark:text-gray-200">
+                                      مقدار این دوره:&nbsp;
+                                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                        {formatNumber(Math.round((fixedValues['طراحی'] || 0) * (1 - getProjectPercentage('طراحی') / 100) * designPaymentPercentage / 100))} ریال
+                                      </span>
+                                    </div>
+                                    <div className="text-xs text-gray-500">
+                                      باقیمانده پس از این پرداخت:&nbsp;
+                                      <span className={`font-semibold ${Math.max(0, 100 - designPaidPercentage - designPaymentPercentage) === 0 ? 'text-red-600' : 'text-blue-600'}`}>
+                                        {Math.max(0, 100 - designPaidPercentage - designPaymentPercentage)}%
+                                      </span>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </CardContent>
                   </Card>

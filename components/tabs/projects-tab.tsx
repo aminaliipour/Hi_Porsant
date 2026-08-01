@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/components/ui/use-toast"
-import { Plus, MoreVertical, Trash, Edit, FolderOpen, Archive, Search, Settings } from "lucide-react"
+import { Plus, MoreVertical, Trash, Edit, FolderOpen, Archive, Search, Settings, Copy } from "lucide-react"
 import { ProjectSectionsDialog } from "@/components/dialogs/project-sections-dialog"
 import { CustomTaadolDialog } from "@/components/dialogs/custom-taadol-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -59,6 +59,12 @@ export default function ProjectsTab() {
   const [groupSelectedArchiveId, setGroupSelectedArchiveId] = useState("")
   const [groupArchiveLoading, setGroupArchiveLoading] = useState(false)
   const [groupArchiveList, setGroupArchiveList] = useState<any[]>([])
+  const [projectIncomeMap, setProjectIncomeMap] = useState<Record<string, any>>({})
+  const [copyDesignDialogOpen, setCopyDesignDialogOpen] = useState(false)
+  const [copyDesignProject, setCopyDesignProject] = useState<Project | null>(null)
+  const [copyDesignArchiveList, setCopyDesignArchiveList] = useState<any[]>([])
+  const [copyDesignSelectedArchiveId, setCopyDesignSelectedArchiveId] = useState("")
+  const [copyDesignLoading, setCopyDesignLoading] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -71,6 +77,7 @@ export default function ProjectsTab() {
       } catch {}
     }
     fetchProjects(archiveId)
+    fetchProjectIncomes()
   }, [])
 
   const fetchProjects = async (archiveId?: string) => {
@@ -90,6 +97,21 @@ export default function ProjectsTab() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const fetchProjectIncomes = async () => {
+    try {
+      const res = await fetch('/api/project-incomes')
+      const incomes = await res.json()
+      if (Array.isArray(incomes)) {
+        const map: Record<string, any> = {}
+        incomes.forEach((income: any) => {
+          const pid = income.projectId?.toString?.() || income.projectId
+          map[pid] = income
+        })
+        setProjectIncomeMap(map)
+      }
+    } catch {}
   }
 
   const handleAddProject = async () => {
@@ -432,6 +454,46 @@ export default function ProjectsTab() {
     fetchProjects(archiveId)
   }
 
+  const handleOpenCopyDesignDialog = (project: Project) => {
+    setCopyDesignProject(project)
+    setCopyDesignSelectedArchiveId("")
+    setCopyDesignDialogOpen(true)
+    // بارگذاری لیست آرشیوها
+    fetch('/api/archives')
+      .then(r => r.json())
+      .then(data => setCopyDesignArchiveList(data))
+      .catch(() => {})
+  }
+
+  const handleCopyProjectToArchive = async () => {
+    if (!copyDesignProject || !copyDesignSelectedArchiveId) return
+    setCopyDesignLoading(true)
+    try {
+      const res = await fetch('/api/projects/copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceProjectId: copyDesignProject._id,
+          targetArchiveId: copyDesignSelectedArchiveId,
+        })
+      })
+      if (!res.ok) throw new Error()
+      toast({ title: "موفق", description: "پروژه با موفقیت در آرشیو مقصد کپی شد" })
+      setCopyDesignDialogOpen(false)
+      setCopyDesignProject(null)
+      setCopyDesignSelectedArchiveId("")
+      const stored = localStorage.getItem("activeArchive")
+      let archiveId = ""
+      if (stored) { try { archiveId = JSON.parse(stored)._id } catch {} }
+      fetchProjects(archiveId)
+      fetchProjectIncomes()
+    } catch {
+      toast({ title: "خطا", description: "خطا در کپی پروژه", variant: "destructive" })
+    } finally {
+      setCopyDesignLoading(false)
+    }
+  }
+
   return (
     <div className="space-y-4 pb-4">
       <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3">
@@ -569,10 +631,28 @@ export default function ProjectsTab() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
-          {filteredProjects.map((project) => (
-            <Card key={project._id} className="overflow-hidden border-gray-200 dark:border-gray-700 card-hover text-sm">
+          {filteredProjects.map((project) => {
+            const incomeData = projectIncomeMap[project._id]
+            const hasDesignPayment = incomeData?.designPaymentEnabled
+            const paidPct = incomeData?.designPaidPercentage || 0
+            const remainingPct = Math.max(0, 100 - paidPct - (incomeData?.designPaymentPercentage || 0))
+            const isCopied = hasDesignPayment && paidPct > 0
+            return (
+            <Card key={project._id} className={`overflow-hidden text-sm ${
+              isCopied
+                ? 'border-amber-400 dark:border-amber-600 shadow-amber-100 dark:shadow-amber-900/20'
+                : hasDesignPayment
+                  ? 'border-emerald-400 dark:border-emerald-600 shadow-emerald-100 dark:shadow-emerald-900/20'
+                  : 'border-gray-200 dark:border-gray-700'
+            } card-hover`}>
               <CardContent className="p-0">
-                <div className="flex justify-between items-center p-3 md:p-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50">
+                <div className={`flex justify-between items-center p-3 md:p-4 border-b dark:border-gray-800 ${
+                  isCopied
+                    ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-100'
+                    : hasDesignPayment
+                      ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100'
+                      : 'bg-gray-50 dark:bg-gray-800/50 border-gray-100'
+                }`}>
                   <div className="flex items-center gap-2 md:gap-2.5">
                     <Checkbox
                       checked={selectedProjects.includes(project._id)}
@@ -580,6 +660,13 @@ export default function ProjectsTab() {
                     />
                     <div className="flex flex-col">
                       <h3 className="text-base md:text-lg font-medium text-gray-800 dark:text-gray-100 truncate max-w-[120px] md:max-w-[160px]">{project.name}</h3>
+                      {hasDesignPayment && (
+                        <span className={`text-xs font-semibold mt-0.5 ${
+                          isCopied ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
+                        }`}>
+                          {isCopied ? `درصد دریافتی — باقیمانده: ${remainingPct}%` : 'درصد دریافتی فعال'}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <DropdownMenu>
@@ -617,6 +704,15 @@ export default function ProjectsTab() {
                         <Archive className="ml-2 h-4 w-4 text-green-600 dark:text-green-400" />
                         اضافه به آرشیو
                       </DropdownMenuItem>
+                      {projectIncomeMap[project._id]?.designPaymentEnabled && (
+                        <DropdownMenuItem
+                          onClick={() => handleOpenCopyDesignDialog(project)}
+                          className="text-emerald-700 dark:text-emerald-400 focus:bg-emerald-50 dark:focus:bg-emerald-900/20"
+                        >
+                          <Copy className="ml-2 h-4 w-4" />
+                          کپی طراحی به آرشیو بعدی
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         className="text-red-600 dark:text-red-400 focus:bg-red-50 dark:focus:bg-red-900/20"
                         onClick={() => handleDeleteProject(project._id)}
@@ -660,7 +756,8 @@ export default function ProjectsTab() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -727,6 +824,52 @@ export default function ProjectsTab() {
               className="bg-green-600 hover:bg-green-700 text-white"
             >
               انتقال
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* دیالوگ کپی پروژه طراحی به آرشیو بعدی */}
+      <Dialog open={copyDesignDialogOpen} onOpenChange={setCopyDesignDialogOpen}>
+        <DialogContent className="max-w-md max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-center">
+              کپی پروژه به آرشیو بعدی
+              {copyDesignProject && <div className="text-sm font-normal text-muted-foreground mt-1">{copyDesignProject.name}</div>}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground px-4 pb-1">
+            پروژه با همان تنظیمات طراحی (مقدار ثابت، تخصیص‌ها) در آرشیو انتخابی کپی می‌شود و درصد باقیمانده برای دوره بعدی نمایش داده خواهد شد.
+          </p>
+          <ScrollArea className="flex-1 max-h-[400px] px-2">
+            <div className="space-y-2">
+              {copyDesignArchiveList.length === 0 ? (
+                <div className="text-center text-muted-foreground py-4 text-sm">در حال بارگذاری...</div>
+              ) : (
+                copyDesignArchiveList.map((archive) => (
+                  <Button
+                    key={archive._id}
+                    variant={copyDesignSelectedArchiveId === archive._id ? "default" : "outline"}
+                    className="w-full justify-start"
+                    onClick={() => setCopyDesignSelectedArchiveId(archive._id)}
+                  >
+                    <Archive className="ml-2 h-4 w-4" />
+                    {archive.name}
+                  </Button>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setCopyDesignDialogOpen(false)}>
+              لغو
+            </Button>
+            <Button
+              onClick={handleCopyProjectToArchive}
+              disabled={!copyDesignSelectedArchiveId || copyDesignLoading}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {copyDesignLoading ? "در حال کپی..." : "کپی"}
             </Button>
           </DialogFooter>
         </DialogContent>

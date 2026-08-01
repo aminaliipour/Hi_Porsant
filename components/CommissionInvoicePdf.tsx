@@ -12,7 +12,8 @@ interface CommissionAssignment {
   weight: number
   systemPercent: number
   fieldName?: string
-  isActive?: boolean // وضعیت فعال/غیرفعال
+  isActive?: boolean
+  designPaymentPercentage?: number
 }
 
 interface CommissionInvoicePdfProps {
@@ -490,7 +491,10 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
                   <tr style="background: white; color: #58595B;">
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: bold; font-family: 'Morabba', Arial, sans-serif;">${(index + 1).toLocaleString('fa-IR')}</td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 600; font-family: 'Morabba', Arial, sans-serif;">${group.projectName}</td>
-                    <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 500; font-family: 'Morabba', Arial, sans-serif;">${group.sectionName}</td>
+                    <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 500; font-family: 'Morabba', Arial, sans-serif;">
+                      ${group.sectionName}
+                      ${group.items[0]?.designPaymentPercentage ? `<br/><span style="font-size: 9px; color: #b45309; font-weight: 600;">(درصد دریافتی: ${group.items[0].designPaymentPercentage}%)</span>` : ''}
+                    </td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 500; font-family: 'Morabba', Arial, sans-serif; font-size: 10px;">${itemNames || 'آیتم‌های غیرفعال'}</td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: bold; color: #2563eb; font-family: 'Morabba', Arial, sans-serif;">${totalCommission.toLocaleString('fa-IR')}</td>
                   </tr>
