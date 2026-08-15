@@ -40,28 +40,29 @@ export default function TaadolTab() {
   const [loading, setLoading] = useState(true)
   const [savingPercentages, setSavingPercentages] = useState(false)
   const [savingWeights, setSavingWeights] = useState(false)
+  const [archiveId, setArchiveId] = useState("")
   const { toast } = useToast()
 
   useEffect(() => {
-    // دریافت آرشیو فعال از localStorage
     const stored = localStorage.getItem("activeArchive")
-    let archiveId = ""
+    let id = ""
     if (stored) {
       try {
-        archiveId = JSON.parse(stored)._id
+        id = JSON.parse(stored)._id
       } catch {}
     }
-    fetchData(archiveId)
+    setArchiveId(id)
+    fetchData(id)
   }, [])
 
-  const fetchData = async (archiveId?: string) => {
+  const fetchData = async (id?: string) => {
+    const currentArchiveId = id ?? archiveId
+    if (!currentArchiveId) return
     try {
       setLoading(true)
-      // اگر نیاز به فیلتر داده‌ها بر اساس آرشیو بود، اینجا اضافه شود
-      // فعلاً داده‌ها عمومی هستند
 
       // دریافت درصدهای سیستم
-      const percentagesResponse = await fetch("/api/system-percentages")
+      const percentagesResponse = await fetch(`/api/system-percentages?archiveId=${currentArchiveId}`)
       const latestPercentages = await percentagesResponse.json()
       
       if (!latestPercentages.error) {
@@ -76,7 +77,7 @@ export default function TaadolTab() {
       }
 
       // دریافت وزن‌های بخش‌ها
-      const weightsResponse = await fetch("/api/section-weights")
+      const weightsResponse = await fetch(`/api/section-weights?archiveId=${currentArchiveId}`)
       const weightsData = await weightsResponse.json()
 
       // تبدیل آرایه به ساختار مورد نیاز
@@ -163,7 +164,7 @@ export default function TaadolTab() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(percentages),
+        body: JSON.stringify({ ...percentages, archiveId }),
       })
 
       if (!percentagesResponse.ok) {
@@ -209,7 +210,7 @@ export default function TaadolTab() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ weights }),
+        body: JSON.stringify({ archiveId, weights }),
       })
 
       if (!weightsResponse.ok) {

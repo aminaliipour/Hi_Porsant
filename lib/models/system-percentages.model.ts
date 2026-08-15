@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Document } from "mongoose"
 
 export interface ISystemPercentages extends Document {
+  archiveId: string
   خرید: number
   همکاری: number
   فروش: number
@@ -13,6 +14,7 @@ export interface ISystemPercentages extends Document {
 
 const SystemPercentagesSchema: Schema = new Schema(
   {
+    archiveId: { type: String, required: true, index: true },
     خرید: { type: Number, default: 0 },
     همکاری: { type: Number, default: 0 },
     فروش: { type: Number, default: 0 },
