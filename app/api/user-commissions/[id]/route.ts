@@ -18,9 +18,25 @@ export async function GET(
     console.time('Database Queries')
 
     // بهینه‌سازی: دریافت موثر داده‌ها با projection
+    const findSystemPercentages = async () => {
+      if (archiveId) {
+        const rec = await SystemPercentages.findOne({ archiveId }).sort({ createdAt: -1 }).lean()
+        if (rec) return rec
+      }
+      // fallback به رکورد قدیمی global
+      return SystemPercentages.findOne({ archiveId: { $exists: false } }).sort({ createdAt: -1 }).lean()
+    }
+    const findSectionWeights = async () => {
+      if (archiveId) {
+        const recs = await SectionWeights.find({ archiveId }).lean()
+        if (recs.length > 0) return recs
+      }
+      // fallback به رکوردهای قدیمی global
+      return SectionWeights.find({ archiveId: { $exists: false } }).lean()
+    }
     const [systemPercentages, weights, projects, sections, incomes] = await Promise.all([
-      SystemPercentages.findOne().sort({ createdAt: -1 }).lean(),
-      SectionWeights.find().lean(),
+      findSystemPercentages(),
+      findSectionWeights(),
       archiveId ? 
         Project.find({ archiveId }, { _id: 1, name: 1, archiveId: 1, useCustomTaadol: 1, customTaadolPercentages: 1, customSectionWeights: 1 }).lean() : 
         Project.find({}, { _id: 1, name: 1, useCustomTaadol: 1, customTaadolPercentages: 1, customSectionWeights: 1 }).lean(),
@@ -28,8 +44,8 @@ export async function GET(
         ProjectSection.find({ archiveId }, { _id: 1, projectId: 1, archiveId: 1 }).lean() : 
         ProjectSection.find({}, { _id: 1, projectId: 1 }).lean(),
       archiveId ? 
-        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, archiveId: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean() : 
-        ProjectIncome.find({}, { projectId: 1, details: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean()
+        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, itemFixedValues: 1, archiveId: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean() : 
+        ProjectIncome.find({}, { projectId: 1, details: 1, itemFixedValues: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean()
     ])
 
     console.timeEnd('Database Queries')
@@ -323,9 +339,14 @@ export async function GET(
 
                 if (project && income) {
                   const key = `${name}_${detail.itemName}_${field}`
-                  const value = income.details?.[key]?.value || 0
-                  const weightValue = redistributedWeights.get(field) || 0
+                  const itemKey = `${name}_${detail.itemName}`
+                  const rawFixed = (income as any).itemFixedValues?.[itemKey]
                   const systemPercentValue = getSystemPercentForProject(project, percentField)
+                  // اگر rawFixed وجود داشت، از آن با درصد فعلی محاسبه کن
+                  const value = (rawFixed !== undefined && rawFixed > 0)
+                    ? Math.round(rawFixed * (1 - systemPercentValue / 100))
+                    : (income.details?.[key]?.value || 0)
+                  const weightValue = redistributedWeights.get(field) || 0
                   
                   processCommission(project, section, income, name, detail.itemName, field, weightValue, systemPercentValue, value)
                 }
@@ -349,9 +370,13 @@ export async function GET(
 
               if (project && income) {
                 const key = `${name}_${detail.itemName}_${field}`
-                const value = income.details?.[key]?.value || 0
-                const weightValue = redistributedWeights.get(field) || 0
+                const itemKey = `${name}_${detail.itemName}`
+                const rawFixed = (income as any).itemFixedValues?.[itemKey]
                 const systemPercentValue = getSystemPercentForProject(project, percentField)
+                const value = (rawFixed !== undefined && rawFixed > 0)
+                  ? Math.round(rawFixed * (1 - systemPercentValue / 100))
+                  : (income.details?.[key]?.value || 0)
+                const weightValue = redistributedWeights.get(field) || 0
                 
                 processCommission(project, section, income, name, detail.itemName, field, weightValue, systemPercentValue, value)
               }

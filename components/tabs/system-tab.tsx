@@ -148,7 +148,7 @@ export default function SystemTab() {
       })))
 
       // دریافت درصدهای سیستم
-      const percentagesResponse = await fetch("/api/system-percentages")
+      const percentagesResponse = await fetch(`/api/system-percentages?archiveId=${archiveId ?? ""}`)
       const latestPercentages = await percentagesResponse.json()
       
       // محاسبه سهم سیستم برای هر درآمد

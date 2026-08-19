@@ -151,7 +151,10 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
   // دریافت درصد تعادل (وزن) فیلدها
   const fetchSectionWeights = async () => {
     try {
-      const response = await fetch("/api/section-weights")
+      const stored = localStorage.getItem("activeArchive")
+      let archiveId = ""
+      try { archiveId = stored ? JSON.parse(stored)._id : "" } catch {}
+      const response = await fetch(`/api/section-weights?archiveId=${archiveId}`)
       const weightsData = await response.json()
       console.log("Raw weights data:", weightsData)
       
@@ -241,7 +244,10 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
       }
       
       // دریافت درصدهای سیستم
-      const percentagesResponse = await fetch("/api/system-percentages")
+      const stored = localStorage.getItem("activeArchive")
+      let archiveId = ""
+      try { archiveId = stored ? JSON.parse(stored)._id : "" } catch {}
+      const percentagesResponse = await fetch(`/api/system-percentages?archiveId=${archiveId}`)
       const latestPercentages = await percentagesResponse.json()
       if (!latestPercentages.error) {
         setSystemPercentages(latestPercentages)
@@ -343,9 +349,11 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
               
               // اگر حالت متغیر است، مقدار خام را بازسازی کن
               // در حالت ثابت، مقدار ذخیره شده همان مقدار خام است (برای بخش‌ها) یا مقدار نهایی (برای آیتم‌ها)
-              if (isVariableMode && sectionName && latestPercentages[sectionName as keyof typeof latestPercentages]) {
-                // استفاده از getProjectPercentage برای درصد صحیح (سیستم مخصوص یا اصلی)
-                const systemPercentage = getProjectPercentage(sectionName)
+              if (isVariableMode && sectionName) {
+                // از latestPercentages مستقیم استفاده می‌کنیم چون state هنوز آپدیت نشده
+                const systemPercentage = (projectFullData?.useCustomTaadol && projectFullData?.customTaadolPercentages)
+                  ? (projectFullData.customTaadolPercentages[sectionName as keyof typeof projectFullData.customTaadolPercentages] || 0)
+                  : (latestPercentages[sectionName as keyof typeof latestPercentages] || 0)
                 // بازسازی مقدار خام: finalValue = rawValue * (1 - systemPercentage/100)
                 // پس rawValue = finalValue / (1 - systemPercentage/100)
                 const rawValue = systemPercentage > 0 
@@ -451,17 +459,12 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                   const detailValue = incomeData.details?.[fieldKey]?.value
                   
                   if (isFieldActiveValue) {
-                    if (detailValue !== undefined && detailValue !== null) {
-                      // اگر مقدار در details موجود است، از آن استفاده کن
-                      values[fieldKey] = detailValue
-                      console.log(`🔥 Used stored detail value for ${fieldKey}: ${detailValue}`)
-                    } else {
-                      // اگر مقدار در details موجود نیست، محاسبه کن
-                      const systemPercentage = latestPercentages[sectionName as keyof typeof latestPercentages] || 0
-                      const finalFixedValue = Math.round(fixedAmount * (1 - systemPercentage / 100))
-                      values[fieldKey] = finalFixedValue
-                      console.log(`🔥 Calculated final value for ${fieldKey}: ${finalFixedValue} (from raw: ${fixedAmount})`)
-                    }
+                    // همیشه از itemFixedValues محاسبه کن تا درصد سیستم جدید اعمال شود
+                    const systemPercentage = (projectFullData?.useCustomTaadol && projectFullData?.customTaadolPercentages)
+                      ? (projectFullData.customTaadolPercentages[sectionName as keyof typeof projectFullData.customTaadolPercentages] || 0)
+                      : (latestPercentages[sectionName as keyof typeof latestPercentages] || 0)
+                    const finalFixedValue = Math.round((fixedAmount as number) * (1 - systemPercentage / 100))
+                    values[fieldKey] = finalFixedValue
                   }
                 }
               }

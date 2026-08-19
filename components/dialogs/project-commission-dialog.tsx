@@ -73,7 +73,10 @@ export function ProjectCommissionDialog({ project, open, onOpenChange }: Project
       }
 
       // دریافت وزن‌های بخش‌ها
-      const weightsResponse = await fetch("/api/section-weights")
+      const stored = localStorage.getItem("activeArchive")
+      let archiveId = ""
+      try { archiveId = stored ? JSON.parse(stored)._id : "" } catch {}
+      const weightsResponse = await fetch(`/api/section-weights?archiveId=${archiveId}`)
       const weightsData = await weightsResponse.json()
       if (Array.isArray(weightsData)) {
         setWeights(weightsData)
@@ -86,7 +89,7 @@ export function ProjectCommissionDialog({ project, open, onOpenChange }: Project
       }
 
       // دریافت درصدهای سیستم تعادل
-      const systemPercentsResponse = await fetch(`/api/system-percentages`)
+      const systemPercentsResponse = await fetch(`/api/system-percentages?archiveId=${archiveId}`)
       const systemPercentsData = await systemPercentsResponse.json()
       if (systemPercentsData && !Array.isArray(systemPercentsData)) {
         // اگر جواب چند بخش غیرفعال دارد، درصدهای باقی را بین بخش‌های فعال تقسیم کنیم

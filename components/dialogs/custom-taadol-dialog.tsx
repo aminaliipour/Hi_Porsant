@@ -70,14 +70,17 @@ export function CustomTaadolDialog({ project, open, onClose, onUpdate }: CustomT
     const fetchSystemData = async () => {
       try {
         // دریافت درصدهای سیستم
-        const percentagesResponse = await fetch("/api/system-percentages")
+        const stored = localStorage.getItem("activeArchive")
+        let archiveId = ""
+        try { archiveId = stored ? JSON.parse(stored)._id : "" } catch {}
+        const percentagesResponse = await fetch(`/api/system-percentages?archiveId=${archiveId}`)
         const systemPercentagesData = await percentagesResponse.json()
         if (!systemPercentagesData.error) {
           setSystemPercentages(systemPercentagesData)
         }
 
         // دریافت وزن‌های سیستم
-        const weightsResponse = await fetch("/api/section-weights")
+        const weightsResponse = await fetch(`/api/section-weights?archiveId=${archiveId}`)
         const weightsData = await weightsResponse.json()
         if (weightsData && !weightsData.error) {
           const weightsMap: Record<string, Record<string, number>> = {}
