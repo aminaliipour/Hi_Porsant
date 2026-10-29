@@ -46,14 +46,11 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
   const [insuranceDeduction, setInsuranceDeduction] = useState(true) // کسر بیمه به صورت پیش‌فرض فعال
   const [salary, setSalary] = useState({
     baseSalary: 0,
-    additions: [] as Array<{title: string, amount: number}>, // تفصیلی شد
-    deductions: [] as Array<{title: string, amount: number}>, // تفصیلی شد
+    additions: [] as Array<{ title: string, amount: number }>, // تفصیلی شد
+    deductions: [] as Array<{ title: string, amount: number }>, // تفصیلی شد
     taxDeduction: 0, // کسر 7% مالیات اضافه شد
     description: "", // فیلد توضیحات اضافه شد
     isPorsanti: false, // حالت پورسانتی
-    salary1: 0, // حقوق اول
-    salary2: 0, // حقوق دوم
-    salary1Base: 133911989, // مبلغ حقوق پایه - هر شخص مبلغ خودش را دارد
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -66,24 +63,6 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
     }
   }, [open, employee?._id])
 
-  // محاسبه خودکار حقوق اول و دوم هنگام تغییر مبلغ پایه یا وضعیت بیمه
-  useEffect(() => {
-    if (salary.isPorsanti && assignments.length > 0) {
-      const totalIncome = getTotalCommission()
-      const calculated = calculatePorsantiSalaries(totalIncome)
-      
-      // فقط اگر مقادیر تغییر کرده باشند، state را آپدیت کن
-      if (calculated.salary1 !== salary.salary1 || calculated.salary2 !== salary.salary2) {
-        setSalary(prev => ({
-          ...prev,
-          salary1: calculated.salary1,
-          salary2: calculated.salary2,
-          salary1Base: baseSalaryAmount,
-        }))
-      }
-    }
-  }, [baseSalaryAmount, insuranceDeduction])
-
   const fetchData = async () => {
     try {
       setLoading(true)
@@ -93,7 +72,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
       let archiveId = ""
       const stored = localStorage.getItem("activeArchive")
       if (stored) {
-        try { archiveId = JSON.parse(stored)._id } catch {}
+        try { archiveId = JSON.parse(stored)._id } catch { }
       }
 
       // دریافت پورسانت‌ها فقط برای آرشیو فعال
@@ -106,7 +85,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
       const commissionsData = await commissionsResponse.json()
       if (Array.isArray(commissionsData)) {
         setAssignments(commissionsData)
-        
+
         // تنظیم state های toggle ها
         const states: Record<string, boolean> = {}
         commissionsData.forEach((assignment: UserAssignment, index: number) => {
@@ -131,26 +110,13 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
       if (Array.isArray(salaryData) && salaryData.length > 0) {
         const latestSalary = salaryData[0]
         console.log("Latest salary:", latestSalary)
-        
-        // اگر پورسانتی فعال است و مقادیر salary1 و salary2 ذخیره شده است، از همان استفاده کن
-        // در غیر این صورت، دوباره محاسبه کن
-        let salary1Value = latestSalary.salary1 || 0
-        let salary2Value = latestSalary.salary2 || 0
-        
-        if (latestSalary.isPorsanti && (!latestSalary.salary1 || !latestSalary.salary2)) {
-          // اگر پورسانتی فعال است ولی مقادیر ذخیره نشده، دوباره محاسبه کن
-          const totalIncome = getTotalCommission()
-          const calculated = calculatePorsantiSalaries(totalIncome)
-          salary1Value = calculated.salary1
-          salary2Value = calculated.salary2
-        }
-        
+
         // بارگذاری مبلغ حقوق پایه و وضعیت کسر بیمه از دیتابیس
         const loadedSalary1Base = latestSalary.salary1Base || 133911989
         const loadedInsuranceDeduction = latestSalary.insuranceDeduction ?? true
         setBaseSalaryAmount(loadedSalary1Base)
         setInsuranceDeduction(loadedInsuranceDeduction)
-        
+
         setSalary({
           baseSalary: latestSalary.baseSalary || 0,
           additions: Array.isArray(latestSalary.additions) ? latestSalary.additions : [],
@@ -158,11 +124,10 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
           taxDeduction: latestSalary.taxDeduction || Math.round((latestSalary.baseSalary || 0) * 0.07), // محاسبه 7%
           description: latestSalary.description || "", // فیلد توضیحات اضافه شد
           isPorsanti: latestSalary.isPorsanti || false,
-          salary1: salary1Value,
-          salary2: salary2Value,
-          salary1Base: loadedSalary1Base, // بارگذاری مبلغ حقوق پایه
         })
       } else {
+        setBaseSalaryAmount(133911989)
+        setInsuranceDeduction(true)
         setSalary({
           baseSalary: 0,
           additions: [],
@@ -170,9 +135,6 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
           taxDeduction: 0, // کسر 7% مالیات اضافه شد
           description: "", // فیلد توضیحات اضافه شد
           isPorsanti: false,
-          salary1: 0,
-          salary2: 0,
-          salary1Base: 133911989, // مقدار پیش‌فرض
         })
       }
     } catch (error) {
@@ -187,17 +149,32 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
     }
   }
 
-  const calculatePorsantiSalaries = (totalIncome: number) => {
-    const salary1Base = baseSalaryAmount
-    const salary1Insurance = insuranceDeduction ? Math.round(salary1Base * 0.07) : 0
-    const salary1 = salary1Base - salary1Insurance
-    
-    let salary2 = 0
+  const getTotalCommission = () => {
+    return assignments.reduce((sum, assignment) => {
+      // فقط پورسانت‌های فعال را محاسبه کن
+      return assignment.isActive !== false ? sum + assignment.commission : sum
+    }, 0)
+  }
+
+  // محاسبات بلادرنگ و بدون تاخیر استیت
+  const totalCommission = getTotalCommission()
+  const salary1Insurance = insuranceDeduction ? Math.round(baseSalaryAmount * 0.07) : 0
+  const salary1 = salary.isPorsanti ? (baseSalaryAmount - salary1Insurance) : 0
+  const salary2 = (salary.isPorsanti && totalCommission > baseSalaryAmount) ? (totalCommission - baseSalaryAmount) : 0
+
+  const calculatePorsantiSalaries = (
+    totalIncome: number = totalCommission,
+    baseAmount: number = baseSalaryAmount,
+    hasInsurance: boolean = insuranceDeduction
+  ) => {
+    const salary1Base = baseAmount
+    const ins = hasInsurance ? Math.round(salary1Base * 0.07) : 0
+    const s1 = salary1Base - ins
+    let s2 = 0
     if (totalIncome > salary1Base) {
-      salary2 = totalIncome - salary1Base
+      s2 = totalIncome - salary1Base
     }
-    
-    return { salary1, salary2, salary1Base }
+    return { salary1: s1, salary2: s2, salary1Base, salary1Insurance: ins }
   }
 
   const handleSalaryChange = (field: string, value: number | string | boolean) => {
@@ -207,28 +184,12 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
         ...prev,
         [field]: value,
       }
-      
+
       // اگر حقوق پایه تغییر کرد، 7% آن را محاسبه کن
       if (field === 'baseSalary' && typeof value === 'number') {
         newSalary.taxDeduction = Math.round(value * 0.07)
       }
-      
-      // اگر حالت پورسانتی فعال شد یا غیرفعال شد، حقوق اول و دوم را محاسبه کن
-      if (field === 'isPorsanti') {
-        if (value === true) {
-          const totalIncome = getTotalCommission()
-          const { salary1, salary2 } = calculatePorsantiSalaries(totalIncome)
-          newSalary.salary1 = salary1
-          newSalary.salary2 = salary2
-          newSalary.salary1Base = baseSalaryAmount // ذخیره مقدار فعلی
-        } else {
-          // اگر غیرفعال شد، صفر کن
-          newSalary.salary1 = 0
-          newSalary.salary2 = 0
-        }
-      }
-      
-      console.log("New salary state:", newSalary)
+
       return newSalary
     })
   }
@@ -241,28 +202,21 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
     }))
 
     // به‌روزرسانی assignment
-    setAssignments(prev => prev.map((assignment, i) => 
+    setAssignments(prev => prev.map((assignment, i) =>
       i === index ? { ...assignment, isActive: newState } : assignment
     ))
-  }
-
-  const getTotalCommission = () => {
-    return assignments.reduce((sum, assignment) => {
-      // فقط پورسانت‌های فعال را محاسبه کن
-      return assignment.isActive !== false ? sum + assignment.commission : sum
-    }, 0)
   }
 
   const getTotalPayment = () => {
     const totalAdditions = salary.additions.reduce((sum, item) => sum + item.amount, 0)
     const totalDeductions = salary.deductions.reduce((sum, item) => sum + item.amount, 0)
-    
+
     if (salary.isPorsanti) {
       // در حالت پورسانتی: حقوق اول + حقوق دوم + اضافات - کسورات
-      return salary.salary1 + salary.salary2 + totalAdditions - totalDeductions
+      return salary1 + salary2 + totalAdditions - totalDeductions
     } else {
       // حالت عادی
-      return salary.baseSalary + totalAdditions + getTotalCommission() - totalDeductions - salary.taxDeduction
+      return salary.baseSalary + totalAdditions + totalCommission - totalDeductions - salary.taxDeduction
     }
   }
 
@@ -272,7 +226,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
     let archiveId = ""
     const stored = localStorage.getItem("activeArchive")
     if (stored) {
-      try { archiveId = JSON.parse(stored)._id } catch {}
+      try { archiveId = JSON.parse(stored)._id } catch { }
     }
     if (!archiveId) {
       toast({
@@ -292,7 +246,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
         description: salary.description,
         archiveId,
       })
-      
+
       const response = await fetch("/api/employee-salaries", {
         method: "POST",
         headers: {
@@ -303,12 +257,12 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
           baseSalary: salary.baseSalary,
           additions: salary.additions,
           deductions: salary.deductions,
-          taxDeduction: salary.taxDeduction, // کسر 7% اضافه شد
+          taxDeduction: salary.isPorsanti ? salary1Insurance : salary.taxDeduction, // کسر 7% اضافه شد
           description: salary.description, // فیلد توضیحات اضافه شد
           isPorsanti: salary.isPorsanti, // حالت پورسانتی
-          salary1: salary.salary1, // حقوق اول
-          salary2: salary.salary2, // حقوق دوم
-          salary1Base: salary.salary1Base, // مبلغ حقوق پایه - هر شخص مبلغ خودش
+          salary1: salary1, // حقوق اول
+          salary2: salary2, // حقوق دوم
+          salary1Base: baseSalaryAmount, // مبلغ حقوق پایه - هر شخص مبلغ خودش
           insuranceDeduction: insuranceDeduction, // وضعیت کسر بیمه
           archiveId,
         }),
@@ -394,24 +348,10 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                     <Switch
                       checked={salary.isPorsanti}
                       onCheckedChange={(checked) => {
-                        if (checked) {
-                          const totalIncome = getTotalCommission()
-                          const { salary1, salary2 } = calculatePorsantiSalaries(totalIncome)
-                          setSalary(prev => ({
-                            ...prev,
-                            isPorsanti: true,
-                            salary1,
-                            salary2,
-                            salary1Base: baseSalaryAmount, // ذخیره مقدار فعلی
-                          }))
-                        } else {
-                          setSalary(prev => ({
-                            ...prev,
-                            isPorsanti: false,
-                            salary1: 0,
-                            salary2: 0
-                          }))
-                        }
+                        setSalary(prev => ({
+                          ...prev,
+                          isPorsanti: checked,
+                        }))
                       }}
                     />
                   </div>
@@ -425,15 +365,6 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                         onChange={(value) => {
                           const numValue = typeof value === 'string' ? parseInt(value) || 0 : Number(value) || 0
                           setBaseSalaryAmount(numValue)
-                          // محاسبه مجدد حقوق اول و دوم
-                          const totalIncome = getTotalCommission()
-                          const { salary1, salary2 } = calculatePorsantiSalaries(totalIncome)
-                          setSalary(prev => ({
-                            ...prev,
-                            salary1,
-                            salary2,
-                            salary1Base: numValue, // ذخیره در state برای ارسال به دیتابیس
-                          }))
                         }}
                         placeholder="مبلغ حقوق پایه"
                       />
@@ -453,15 +384,6 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                         checked={insuranceDeduction}
                         onCheckedChange={(checked) => {
                           setInsuranceDeduction(checked)
-                          // محاسبه مجدد حقوق اول و دوم
-                          const totalIncome = getTotalCommission()
-                          const { salary1, salary2 } = calculatePorsantiSalaries(totalIncome)
-                          setSalary(prev => ({
-                            ...prev,
-                            salary1,
-                            salary2,
-                            salary1Base: baseSalaryAmount, // حفظ مقدار فعلی
-                          }))
                         }}
                       />
                     </div>
@@ -483,14 +405,14 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                             <div className="flex justify-between text-red-600">
                               <span className="text-sm">کسر بیمه (7%):</span>
                               <span className="font-medium">
-                                {new Intl.NumberFormat('fa-IR').format(Math.round(baseSalaryAmount * 0.07))} ریال
+                                {new Intl.NumberFormat('fa-IR').format(salary1Insurance)} ریال
                               </span>
                             </div>
                           )}
                           <div className="flex justify-between pt-2 border-t border-green-300">
                             <span className="font-bold">حقوق اول خالص:</span>
                             <span className="font-bold text-green-700">
-                              {new Intl.NumberFormat('fa-IR').format(salary.salary1)} ریال
+                              {new Intl.NumberFormat('fa-IR').format(salary1)} ریال
                             </span>
                           </div>
                         </div>
@@ -498,11 +420,11 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
 
                       <div className="p-4 border rounded-lg bg-yellow-50">
                         <label className="font-medium text-lg block mb-2">حقوق دوم</label>
-                        {getTotalCommission() < baseSalaryAmount ? (
+                        {totalCommission < baseSalaryAmount ? (
                           <div className="text-center py-2 text-orange-600">
                             <p className="font-medium">مجموع درآمد کمتر از حقوق پایه است</p>
                             <p className="text-sm mt-1">
-                              کمبود: {new Intl.NumberFormat('fa-IR').format(baseSalaryAmount - getTotalCommission())} ریال
+                              کمبود: {new Intl.NumberFormat('fa-IR').format(baseSalaryAmount - totalCommission)} ریال
                             </p>
                           </div>
                         ) : (
@@ -510,7 +432,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                             <div className="flex justify-between">
                               <span className="text-sm">مجموع درآمد:</span>
                               <span className="font-medium">
-                                {new Intl.NumberFormat('fa-IR').format(getTotalCommission())} ریال
+                                {new Intl.NumberFormat('fa-IR').format(totalCommission)} ریال
                               </span>
                             </div>
                             <div className="flex justify-between">
@@ -522,7 +444,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                             <div className="flex justify-between pt-2 border-t border-yellow-300">
                               <span className="font-bold">حقوق دوم:</span>
                               <span className="font-bold text-yellow-700">
-                                {new Intl.NumberFormat('fa-IR').format(salary.salary2)} ریال
+                                {new Intl.NumberFormat('fa-IR').format(salary2)} ریال
                               </span>
                             </div>
                           </div>
@@ -555,11 +477,11 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                             {new Intl.NumberFormat('fa-IR').format(salary.additions.reduce((sum, item) => sum + item.amount, 0))} ریال
                           </span>
                         </div>
-                        <AdditionsDialog 
+                        <AdditionsDialog
                           additions={salary.additions}
                           onAdditionsChange={(newAdditions) => {
                             console.log("Additions updated:", newAdditions)
-                            setSalary({...salary, additions: newAdditions})
+                            setSalary({ ...salary, additions: newAdditions })
                           }}
                         >
                           <Button variant="outline" size="sm">
@@ -580,11 +502,11 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                             {new Intl.NumberFormat('fa-IR').format(salary.deductions.reduce((sum, item) => sum + item.amount, 0))} ریال
                           </span>
                         </div>
-                        <DeductionsDialog 
+                        <DeductionsDialog
                           deductions={salary.deductions}
                           onDeductionsChange={(newDeductions) => {
                             console.log("Deductions updated:", newDeductions)
-                            setSalary({...salary, deductions: newDeductions})
+                            setSalary({ ...salary, deductions: newDeductions })
                           }}
                         >
                           <Button variant="outline" size="sm">
@@ -596,13 +518,13 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                     <div className="space-y-2">
                       <label>کسر 7% (بیمه):</label>
                       <div className="p-2 bg-red-50 rounded-md text-red-600 font-medium">
-                        {new Intl.NumberFormat('fa-IR').format(salary.taxDeduction)} ریال
+                        {new Intl.NumberFormat('fa-IR').format(salary.isPorsanti ? salary1Insurance : salary.taxDeduction)} ریال
                       </div>
                     </div>
                     <div className="space-y-2">
                       <label>مجموع پورسانت:</label>
                       <div className="p-2 bg-gray-50 rounded-md text-green-600 font-medium">
-                        {new Intl.NumberFormat('fa-IR').format(getTotalCommission())} ریال
+                        {new Intl.NumberFormat('fa-IR').format(totalCommission)} ریال
                       </div>
                     </div>
                   </div>
@@ -645,7 +567,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                       {assignments.map((assignment, index) => {
                         const key = `${assignment.projectName}_${assignment.sectionName}_${assignment.itemName || ""}_${assignment.fieldName}_${index}`
                         const isActive = assignment.isActive !== false
-                        
+
                         return (
                           <div key={index} className="border rounded-lg p-4 space-y-3">
                             <div className="flex justify-between items-start">
@@ -663,14 +585,14 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
                               </div>
                               <div className="text-left">
                                 <p className={`font-medium ${isActive ? 'text-green-600' : 'text-gray-400'}`}>
-                                  {isActive 
-                                    ? new Intl.NumberFormat('fa-IR').format(assignment.commission) 
+                                  {isActive
+                                    ? new Intl.NumberFormat('fa-IR').format(assignment.commission)
                                     : '0'
                                   } ریال
                                 </p>
                               </div>
                             </div>
-                            
+
                             <div className="flex justify-between items-center pt-2 border-t">
                               <span className="text-sm font-medium">وضعیت محاسبه:</span>
                               <Switch
@@ -697,14 +619,14 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
             fullName={employee.fullName}
             position={employee.position}
             assignments={assignments.filter(assignment => assignment.isActive !== false)} // فقط پورسانت‌های فعال
-            totalCommission={getTotalCommission()}
-            baseSalary={salary.isPorsanti ? salary.salary1Base : salary.baseSalary}
+            totalCommission={totalCommission}
+            baseSalary={salary.isPorsanti ? baseSalaryAmount : salary.baseSalary}
             additions={salary.additions}
             deductions={salary.deductions}
-            taxDeduction={salary.isPorsanti ? (insuranceDeduction ? Math.round((salary.salary1Base || 0) * 0.07) : 0) : salary.taxDeduction} // در حالت پورسانتی از salary1Base استفاده کن
+            taxDeduction={salary.isPorsanti ? salary1Insurance : salary.taxDeduction}
             isPorsanti={salary.isPorsanti}
-            salary1={salary.salary1}
-            salary2={salary.salary2}
+            salary1={salary1}
+            salary2={salary2}
             description={salary.description} // فیلد توضیحات اضافه شد
             employeeId={employee._id} // اضافه شد برای آپلود
             onComplete={() => {
