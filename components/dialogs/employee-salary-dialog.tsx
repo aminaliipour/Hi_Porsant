@@ -23,6 +23,7 @@ interface TeamMember {
 }
 
 interface UserAssignment {
+  projectId?: string
   projectName: string
   sectionName: string
   itemName?: string
@@ -195,7 +196,8 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
   }
 
   const handleCommissionToggle = (key: string, index: number) => {
-    const newState = !commissionStates[key]
+    const currentIsActive = assignments[index]?.isActive !== false
+    const newState = !currentIsActive
     setCommissionStates(prev => ({
       ...prev,
       [key]: newState
@@ -206,6 +208,46 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
       i === index ? { ...assignment, isActive: newState } : assignment
     ))
   }
+
+  const handleProjectCommissionsToggle = (
+    items: Array<{ originalIndex: number; stateKey: string }>,
+    newState: boolean
+  ) => {
+    const indicesSet = new Set(items.map(item => item.originalIndex))
+    setCommissionStates(prev => {
+      const updated = { ...prev }
+      items.forEach(item => {
+        updated[item.stateKey] = newState
+      })
+      return updated
+    })
+    setAssignments(prev =>
+      prev.map((assignment, i) =>
+        indicesSet.has(i) ? { ...assignment, isActive: newState } : assignment
+      )
+    )
+  }
+
+  // دسته‌بندی پورسانت‌ها بر اساس پروژه
+  const groupedAssignments = assignments.reduce((acc, assignment, index) => {
+    const projectName = assignment.projectName || "پروژه نامشخص"
+    if (!acc[projectName]) {
+      acc[projectName] = {
+        projectName,
+        items: [],
+      }
+    }
+    const stateKey = `${assignment.projectName}_${assignment.sectionName}_${assignment.itemName || ""}_${assignment.fieldName}_${index}`
+    acc[projectName].items.push({
+      assignment,
+      originalIndex: index,
+      stateKey,
+    })
+    return acc
+  }, {} as Record<string, {
+    projectName: string
+    items: Array<{ assignment: UserAssignment; originalIndex: number; stateKey: string }>
+  }>)
 
   const getTotalPayment = () => {
     const totalAdditions = salary.additions.reduce((sum, item) => sum + item.amount, 0)
@@ -559,48 +601,136 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
 
               {assignments.length > 0 && (
                 <Card>
-                  <CardHeader>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                     <CardTitle>جزئیات پورسانت‌ها</CardTitle>
+                    <span className="text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
+                      {Object.keys(groupedAssignments).length.toLocaleString('fa-IR')} پروژه • {assignments.length.toLocaleString('fa-IR')} مورد
+                    </span>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-4">
-                      {assignments.map((assignment, index) => {
-                        const key = `${assignment.projectName}_${assignment.sectionName}_${assignment.itemName || ""}_${assignment.fieldName}_${index}`
-                        const isActive = assignment.isActive !== false
+                    <div className="space-y-5">
+                      {Object.values(groupedAssignments).map((projectGroup) => {
+                        const projectTotal = projectGroup.items.reduce(
+                          (sum, { assignment }) =>
+                            assignment.isActive !== false ? sum + assignment.commission : sum,
+                          0
+                        )
+                        const allActive = projectGroup.items.every(
+                          ({ assignment }) => assignment.isActive !== false
+                        )
 
                         return (
-                          <div key={index} className="border rounded-lg p-4 space-y-3">
-                            <div className="flex justify-between items-start">
-                              <div className="flex-1">
-                                <p className="font-medium">{assignment.projectName}</p>
-                                <p className="text-sm text-gray-500">
-                                  {assignment.sectionName} {assignment.itemName && `- ${assignment.itemName}`}
-                                </p>
-                                <p className="text-sm text-gray-500">
-                                  درآمد: {new Intl.NumberFormat('fa-IR').format(assignment.income)} ریال
-                                </p>
-                                <p className="text-sm text-gray-500">
-                                  پورسانت: {assignment.weight}%
-                                </p>
+                          <div
+                            key={projectGroup.projectName}
+                            className="border rounded-xl overflow-hidden bg-card shadow-sm"
+                          >
+                            {/* هدر پروژه */}
+                            <div className="bg-muted/60 px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-2">
+                                <span className="h-2.5 w-2.5 rounded-full bg-primary shrink-0" />
+                                <h4 className="font-bold text-base text-foreground">
+                                  {projectGroup.projectName}
+                                </h4>
+                                <span className="text-xs text-muted-foreground bg-background border px-2 py-0.5 rounded-md">
+                                  {projectGroup.items.length.toLocaleString('fa-IR')} پورسانت
+                                </span>
                               </div>
-                              <div className="text-left">
-                                <p className={`font-medium ${isActive ? 'text-green-600' : 'text-gray-400'}`}>
-                                  {isActive
-                                    ? new Intl.NumberFormat('fa-IR').format(assignment.commission)
-                                    : '0'
-                                  } ریال
-                                </p>
+
+                              <div className="flex items-center gap-4">
+                                <div className="text-left">
+                                  <span className="text-xs text-muted-foreground ml-1.5">
+                                    جمع پروژه:
+                                  </span>
+                                  <span
+                                    className={`font-bold text-sm ${
+                                      projectTotal > 0 ? "text-green-600" : "text-gray-400"
+                                    }`}
+                                  >
+                                    {new Intl.NumberFormat("fa-IR").format(projectTotal)} ریال
+                                  </span>
+                                </div>
+                                {projectGroup.items.length > 1 && (
+                                  <div className="flex items-center gap-1.5 pr-3 border-r">
+                                    <Switch
+                                      checked={allActive}
+                                      onCheckedChange={(checked) =>
+                                        handleProjectCommissionsToggle(projectGroup.items, checked)
+                                      }
+                                      label="همه"
+                                      size="small"
+                                    />
+                                  </div>
+                                )}
                               </div>
                             </div>
 
-                            <div className="flex justify-between items-center pt-2 border-t">
-                              <span className="text-sm font-medium">وضعیت محاسبه:</span>
-                              <Switch
-                                checked={isActive}
-                                onCheckedChange={() => handleCommissionToggle(key, index)}
-                                label={isActive ? "فعال" : "غیرفعال"}
-                                size="small"
-                              />
+                            {/* لیست پورسانت‌های این پروژه */}
+                            <div className="divide-y">
+                              {projectGroup.items.map(({ assignment, originalIndex, stateKey }) => {
+                                const isActive = assignment.isActive !== false
+                                const taskTitle =
+                                  assignment.itemName && assignment.fieldName
+                                    ? `${assignment.itemName} - ${assignment.fieldName}`
+                                    : assignment.fieldName || assignment.itemName || ""
+
+                                return (
+                                  <div
+                                    key={stateKey}
+                                    className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                      isActive ? "bg-background" : "bg-muted/20 opacity-70"
+                                    }`}
+                                  >
+                                    <div className="space-y-1.5 flex-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center rounded-md bg-primary/20 px-2 py-0.5 text-xs font-semibold text-foreground">
+                                          {assignment.sectionName}
+                                        </span>
+                                        {taskTitle && (
+                                          <span className="font-medium text-sm text-foreground">
+                                            {taskTitle}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                        <span>
+                                          درآمد: {new Intl.NumberFormat("fa-IR").format(assignment.income)} ریال
+                                        </span>
+                                        <span>پورسانت: {assignment.weight}%</span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0">
+                                      <div className="text-left">
+                                        <p
+                                          className={`font-semibold text-sm ${
+                                            isActive ? "text-green-600" : "text-gray-400"
+                                          }`}
+                                        >
+                                          {isActive
+                                            ? new Intl.NumberFormat("fa-IR").format(assignment.commission)
+                                            : "0"}{" "}
+                                          ریال
+                                        </p>
+                                        {!isActive && assignment.commission > 0 && (
+                                          <p className="text-xs text-gray-400 line-through">
+                                            {new Intl.NumberFormat("fa-IR").format(assignment.commission)} ریال
+                                          </p>
+                                        )}
+                                      </div>
+
+                                      <Switch
+                                        checked={isActive}
+                                        onCheckedChange={() =>
+                                          handleCommissionToggle(stateKey, originalIndex)
+                                        }
+                                        label={isActive ? "فعال" : "غیرفعال"}
+                                        size="small"
+                                      />
+                                    </div>
+                                  </div>
+                                )
+                              })}
                             </div>
                           </div>
                         )
