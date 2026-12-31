@@ -82,7 +82,7 @@ export function AdditionsDialog({ additions, onAdditionsChange, children }: Addi
               افزودن اضافه
             </Button>
             <div className="text-sm text-gray-600">
-              مجموع: {totalAdditions.toLocaleString()} تومان
+              مجموع: {totalAdditions.toLocaleString()} ریال
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import dbConnect from "@/lib/db"
 import { Project, ProjectSection, ProjectIncome, PurchaseDetails, CollaborationDetails, SaleDetails, DesignDetails, ContractingDetails, ConsultationDetails, SectionWeights, SystemPercentages, UserCommission } from "@/lib/models"
+import { isDesignPaymentActive, getDesignFieldStatus, type DesignFieldPaymentStatus } from "@/lib/design-payment"
 
 export async function GET(
   request: Request,
@@ -13,6 +14,12 @@ export async function GET(
 
     const { searchParams } = new URL(request.url)
     const archiveId = searchParams.get("archiveId")
+    // برای فیش PDF: ردیف‌های طراحی معوق/پرداخت‌شده قبلی هم (با پورسانت صفر) برگردانده شوند
+    const includeDesignPending = searchParams.get("includeDesignPending") === "1"
+    const designPaymentProjection = {
+      designPaymentEnabled: 1, designPaymentPercentage: 1, designPaidPercentage: 1,
+      designPaymentFields: 1, designPrevPaidFields: 1,
+    }
 
     console.time('API Total')
     console.time('Database Queries')
@@ -44,8 +51,8 @@ export async function GET(
         ProjectSection.find({ archiveId }, { _id: 1, projectId: 1, archiveId: 1 }).lean() : 
         ProjectSection.find({}, { _id: 1, projectId: 1 }).lean(),
       archiveId ? 
-        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, archiveId: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean() : 
-        ProjectIncome.find({}, { projectId: 1, details: 1, designPaymentEnabled: 1, designPaymentPercentage: 1 }).lean()
+        ProjectIncome.find({ archiveId }, { projectId: 1, details: 1, archiveId: 1, ...designPaymentProjection }).lean() :
+        ProjectIncome.find({}, { projectId: 1, details: 1, ...designPaymentProjection }).lean()
     ])
 
     console.timeEnd('Database Queries')
@@ -168,11 +175,37 @@ export async function GET(
           weight: weightValue,
           systemPercent: systemPercentValue,
           commission: commissionAmount,
-          ...(name === 'طراحی' && income.designPaymentEnabled && income.designPaymentPercentage > 0
-            ? { designPaymentPercentage: income.designPaymentPercentage }
+          ...(name === 'طراحی' && isDesignPaymentActive(income)
+            ? {
+                designPaymentPercentage: income.designPaymentPercentage,
+                designPaidPercentage: income.designPaidPercentage || 0,
+                designPaymentStatus: 'current',
+              }
             : {})
         })
       }
+    }
+
+    // ردیف اطلاعاتی برای فیلد طراحی که این ماه پرداخت نمی‌شود (فقط برای فیش)
+    const pushDesignInfoRow = (project: any, income: any, field: string, weightValue: number, systemPercentValue: number, fullValue: number, status: DesignFieldPaymentStatus) => {
+      if (fullValue <= 0 || weightValue <= 0) return
+      const stageValue = Math.round(fullValue * income.designPaymentPercentage / 100)
+      commissions.push({
+        projectId: project._id,
+        projectName: project.name,
+        sectionName: 'طراحی',
+        itemName: "",
+        fieldName: field,
+        income: stageValue,
+        weight: weightValue,
+        systemPercent: systemPercentValue,
+        commission: 0,
+        designPaymentPercentage: income.designPaymentPercentage,
+        designPaidPercentage: income.designPaidPercentage || 0,
+        designPaymentStatus: status,
+        // پورسانت این فیلد در کل مرحله (برای نمایش مبلغ معوق یا پرداخت‌شده)
+        designStageCommission: Math.round(stageValue * weightValue / 100),
+      })
     }
 
     // بهینه‌سازی محاسبه وزن‌ها
@@ -440,14 +473,26 @@ export async function GET(
               if (project && income) {
                 const key = `${name}_${field}`
                 const rawValue = income.details?.[key]?.value || 0
-                // اگر درصد دریافتی فعال باشد، پورسانت فقط روی همان درصد محاسبه می‌شود
-                const value = (name === 'طراحی' && income.designPaymentEnabled && income.designPaymentPercentage > 0)
-                  ? Math.round(rawValue * income.designPaymentPercentage / 100)
-                  : rawValue
                 const weightValue = redistributedWeights.get(field) || 0
                 const systemPercentValue = getSystemPercentForProject(project, percentField)
-                
-                processCommission(project, section, income, name, "", field, weightValue, systemPercentValue, value)
+
+                if (name === 'طراحی' && income.designPaymentEnabled && !isDesignPaymentActive(income) && (income.designPaidPercentage || 0) > 0) {
+                  // پروژه کپی‌شده بدون درصد مرحله (مثلاً کل ۱۰۰٪ تسویه شده) → پورسانتی برای پرداخت نیست
+                  continue
+                } else if (name === 'طراحی' && isDesignPaymentActive(income)) {
+                  // درصد دریافتی: پورسانت فقط برای فیلدهای تیک‌خورده این ماه و فقط روی درصد مرحله
+                  const status = getDesignFieldStatus(income, field)
+                  if (status !== 'current') {
+                    if (includeDesignPending) {
+                      pushDesignInfoRow(project, income, field, weightValue, systemPercentValue, rawValue, status)
+                    }
+                    continue
+                  }
+                  const value = Math.round(rawValue * income.designPaymentPercentage / 100)
+                  processCommission(project, section, income, name, "", field, weightValue, systemPercentValue, value)
+                } else {
+                  processCommission(project, section, income, name, "", field, weightValue, systemPercentValue, rawValue)
+                }
               }
             }
           }

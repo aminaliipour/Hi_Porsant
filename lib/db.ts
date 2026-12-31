@@ -1,7 +1,7 @@
 import mongoose from "mongoose"
 
-const MONGODB_URI = "mongodb://root:pNjqJR1oro7I6aU6YjtXlSPg@denali.liara.cloud:31986/my-app?authSource=admin";
-// const MONGODB_URI = "mongodb://localhost:27017/my-app";
+// const MONGODB_URI = "mongodb://root:pNjqJR1oro7I6aU6YjtXlSPg@denali.liara.cloud:31986/my-app?authSource=admin";
+const MONGODB_URI = "mongodb://localhost:27017/my-app";
 
 if (!MONGODB_URI) {
   throw new Error("لطفاً متغیر محیطی MONGODB_URI را تنظیم کنید");

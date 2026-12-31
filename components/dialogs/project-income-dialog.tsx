@@ -88,6 +88,10 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
   const [designPaymentPercentage, setDesignPaymentPercentage] = useState(0)
   const [designPaymentPercentageInput, setDesignPaymentPercentageInput] = useState('')
   const [designPaidPercentage, setDesignPaidPercentage] = useState(0)
+  // پرداخت مرحله‌ای فیلد به فیلد: فیلدهای این ماه (null = همه) و فیلدهای پرداخت‌شده ماه‌های قبل
+  const [designPaymentFields, setDesignPaymentFields] = useState<string[] | null>(null)
+  const [designPrevPaidFields, setDesignPrevPaidFields] = useState<string[]>([])
+  const [designIsContinuation, setDesignIsContinuation] = useState(false)
   const { toast } = useToast()
 
   // تابع فرمت‌دهی اعداد با کاما (دستی)
@@ -493,6 +497,9 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
         setDesignPaymentPercentage(incomeData.designPaymentPercentage || 0)
         setDesignPaymentPercentageInput(incomeData.designPaymentPercentage ? String(incomeData.designPaymentPercentage) : '')
         setDesignPaidPercentage(incomeData.designPaidPercentage || 0)
+        setDesignPaymentFields(Array.isArray(incomeData.designPaymentFields) ? incomeData.designPaymentFields : null)
+        setDesignPrevPaidFields(incomeData.designPrevPaidFields || [])
+        setDesignIsContinuation(incomeData.designIsContinuation || false)
 
         setIncomeValues(values)
         console.log("🔥 Final incomeValues set:", values)
@@ -922,7 +929,60 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
     setDesignPaymentEnabled(prev => !prev)
   }
 
+  // پروژه کپی‌شده از ماه قبل: درآمد دفتر در آرشیو اصلی حساب شده است
+  const isDesignContinuation = designPaymentEnabled && (designPaidPercentage > 0 || designIsContinuation)
+  // وسط یک مرحله هستیم (بخشی از فیلدها قبلاً پرداخت شده) → درصد مرحله قفل است
+  const isDesignStageLocked = designPrevPaidFields.length > 0
+
+  // فیلدهای طراحی که این ماه پرداخت می‌شوند (بدون فیلدهای پرداخت‌شده قبلی)
+  const getCurrentDesignPaymentFields = (): string[] => {
+    const active = getActiveFieldsForSection('طراحی')
+    const selected = designPaymentFields == null ? active : designPaymentFields
+    return active.filter(f => selected.includes(f) && !designPrevPaidFields.includes(f))
+  }
+
+  const handleDesignFieldPaymentToggle = (field: string) => {
+    if (designPrevPaidFields.includes(field)) return
+    const current = getCurrentDesignPaymentFields()
+    setDesignPaymentFields(current.includes(field) ? current.filter(f => f !== field) : [...current, field])
+  }
+
+  // خلاصه پرداخت مرحله‌ای: سهم هر فیلد = درصد پورسانت توزیع‌شده آن (جمع فیلدهای فعال = ۱۰۰)
+  const getDesignPaymentSummary = () => {
+    const fieldFinal = Math.round(
+      computeDesignRemaining(designAllocations, getEffectiveDesignBase(fixedValues['طراحی'] || 0))
+      * (1 - getProjectPercentage('طراحی') / 100)
+    )
+    const stageValue = fieldFinal * designPaymentPercentage / 100
+    const current = getCurrentDesignPaymentFields()
+    const rows = getActiveFieldsForSection('طراحی').map(field => {
+      const share = getDistributedFieldPercent('طراحی', undefined, field)
+      const status: 'current' | 'pending' | 'paidBefore' = designPrevPaidFields.includes(field)
+        ? 'paidBefore'
+        : current.includes(field) ? 'current' : 'pending'
+      return { field, share, amount: Math.round(stageValue * share / 100), status }
+    })
+    const shareOf = (st: string) => rows.filter(r => r.status === st).reduce((s, r) => s + r.share, 0)
+    const currentShare = shareOf('current')
+    const prevShare = shareOf('paidBefore')
+    const pendingShare = shareOf('pending')
+    const round1 = (n: number) => Math.round(n * 10) / 10
+    return {
+      rows,
+      stageValue,
+      currentShare,
+      currentAmount: Math.round(stageValue * currentShare / 100),
+      prevAmount: Math.round(stageValue * prevShare / 100),
+      pendingAmount: Math.round(stageValue * pendingShare / 100),
+      // درصد از همین مرحله (مثلاً از ۴۰٪) — مرحله بعد دست‌نخورده می‌ماند
+      currentStagePct: round1(currentShare),
+      prevStagePct: round1(prevShare),
+      pendingStagePct: round1(pendingShare),
+    }
+  }
+
   const handleDesignPaymentPercentageChange = (rawInput: string) => {
+    if (isDesignStageLocked) return
     const numericOnly = rawInput.replace(/[^\d]/g, '')
     const maxAllowed = Math.max(0, 100 - designPaidPercentage)
     const parsed = numericOnly === '' ? 0 : parseInt(numericOnly, 10)
@@ -1155,7 +1215,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
           
           if (section.sectionName === "طراحی") {
             // در پروژه کپی‌شده درآمد صفر است — فقط پورسانت اعضا محاسبه می‌شود
-            if (designPaymentEnabled && designPaidPercentage > 0) {
+            if (isDesignContinuation) {
               rawSectionTotals.rawDesignProfit = 0
               sectionTotals.designProfit = 0
             } else {
@@ -1272,8 +1332,10 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
         designPaymentEnabled,
         designPaymentPercentage,
         designPaidPercentage,
+        designPaymentFields: getCurrentDesignPaymentFields(),
+        designPrevPaidFields,
       }
-      
+
       console.log("Full request body:", requestBody)
       console.log("🔥 FINAL CHECK BEFORE SEND:")
       console.log("  - itemCalculationType in body:", requestBody.itemCalculationType)
@@ -1597,7 +1659,7 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                                 } ریال
                               </span>
                             </p>
-                            {section.sectionName === 'طراحی' && designPaymentEnabled && designPaidPercentage > 0 && (
+                            {section.sectionName === 'طراحی' && isDesignContinuation && (
                               <div className="mt-2 pt-2 border-t border-amber-300">
                                 <p className="text-xs text-amber-700 font-semibold">⚠️ پروژه کپی‌شده — درآمد در آرشیو اصلی محاسبه شده</p>
                                 {designPaymentPercentage > 0 && (
@@ -1606,12 +1668,13 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                                       computeDesignRemaining(designAllocations, fixedValues['طراحی'] || 0)
                                       * designPaymentPercentage / 100
                                       * getProjectPercentage('طراحی') / 100
+                                      * getDesignPaymentSummary().currentShare / 100
                                     ))} ریال
                                   </p>
                                 )}
                               </div>
                             )}
-                            {!(section.sectionName === 'طراحی' && designPaymentEnabled && designPaidPercentage > 0) && (
+                            {!(section.sectionName === 'طراحی' && isDesignContinuation) && (
                               <p className="text-xs text-gray-500 mt-1">
                                 این مقدار به طور خودکار در همه فیلدهای فعال قرار داده شده است
                               </p>
@@ -1765,39 +1828,113 @@ export function ProjectIncomeDialog({ project, open, onOpenChange, onSave }: Pro
                                     onChange={(e) => handleDesignPaymentPercentageChange(e.target.value)}
                                     placeholder="درصد"
                                     maxLength={3}
+                                    readOnly={isDesignStageLocked}
+                                    title={isDesignStageLocked ? 'تا پایان پرداخت این مرحله، درصد قابل تغییر نیست' : undefined}
                                   />
                                   <span className="text-sm text-emerald-700 dark:text-emerald-400 font-medium">%</span>
+                                  {isDesignStageLocked && (
+                                    <span className="text-xs text-amber-700 dark:text-amber-400">(ادامه مرحله ماه قبل)</span>
+                                  )}
                                 </div>
                               )}
                             </div>
-                            {designPaymentEnabled && (
-                              <div className="p-3 bg-white dark:bg-gray-900 space-y-1.5">
+                            {designPaymentEnabled && (() => {
+                              const summary = getDesignPaymentSummary()
+                              // درصد باقیمانده پروژه بعد از کل این مرحله (تیک‌ها روی آن اثری ندارند)
+                              const nextStagePct = Math.max(0, 100 - designPaidPercentage - designPaymentPercentage)
+                              return (
+                              <div className="p-3 bg-white dark:bg-gray-900 space-y-2">
                                 {designPaidPercentage > 0 && (
                                   <div className="text-xs text-gray-500">
-                                    قبلاً پرداخت شده:&nbsp;
+                                    مراحل قبلی کامل پرداخت شده:&nbsp;
                                     <span className="text-orange-600 font-semibold">{designPaidPercentage}%</span>
-                                    &nbsp;|&nbsp; قابل پرداخت این دوره:&nbsp;
+                                    &nbsp;|&nbsp; باقیمانده کل پروژه:&nbsp;
                                     <span className="text-blue-600 font-semibold">{100 - designPaidPercentage}%</span>
                                   </div>
                                 )}
                                 {designPaymentPercentage > 0 && (
                                   <>
-                                    <div className="text-sm text-gray-700 dark:text-gray-200">
-                                      مقدار این دوره:&nbsp;
-                                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                                        {formatNumber(Math.round((fixedValues['طراحی'] || 0) * (1 - getProjectPercentage('طراحی') / 100) * designPaymentPercentage / 100))} ریال
-                                      </span>
-                                    </div>
                                     <div className="text-xs text-gray-500">
-                                      باقیمانده پس از این پرداخت:&nbsp;
-                                      <span className={`font-semibold ${Math.max(0, 100 - designPaidPercentage - designPaymentPercentage) === 0 ? 'text-red-600' : 'text-blue-600'}`}>
-                                        {Math.max(0, 100 - designPaidPercentage - designPaymentPercentage)}%
-                                      </span>
+                                      مرحله جاری: <span className="font-semibold text-emerald-700">{designPaymentPercentage}%</span> از کل پروژه
+                                      &nbsp;=&nbsp;<span className="font-semibold">{formatNumber(Math.round(summary.stageValue))} ریال</span>
+                                      &nbsp;— موارد تیک‌خورده این ماه پرداخت می‌شوند و بقیه به ماه بعد می‌روند
+                                    </div>
+
+                                    {/* لیست فیلدهای طراحی برای پرداخت این ماه */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                      {summary.rows.map(row => (
+                                        <div
+                                          key={row.field}
+                                          className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${
+                                            row.status === 'paidBefore'
+                                              ? 'bg-gray-100 border-gray-200 text-gray-400 dark:bg-gray-800 dark:border-gray-700'
+                                              : row.status === 'current'
+                                                ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800'
+                                                : 'bg-white border-gray-200 dark:bg-gray-900 dark:border-gray-700'
+                                          }`}
+                                        >
+                                          <Checkbox
+                                            id={`design-pay-${row.field}`}
+                                            checked={row.status !== 'pending'}
+                                            disabled={row.status === 'paidBefore'}
+                                            onCheckedChange={() => handleDesignFieldPaymentToggle(row.field)}
+                                          />
+                                          <label htmlFor={`design-pay-${row.field}`} className={`flex-1 cursor-pointer ${row.status === 'paidBefore' ? 'line-through' : 'text-gray-700 dark:text-gray-200'}`}>
+                                            {row.field}
+                                          </label>
+                                          <span className="whitespace-nowrap text-gray-500">{row.share.toFixed(1)}%</span>
+                                          <span className="whitespace-nowrap font-medium">{formatNumber(row.amount)} ریال</span>
+                                          <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                            row.status === 'paidBefore'
+                                              ? 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                                              : row.status === 'current'
+                                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300'
+                                                : 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300'
+                                          }`}>
+                                            {row.status === 'paidBefore' ? 'پرداخت شده قبلی' : row.status === 'current' ? 'این ماه' : 'ماه بعد'}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+
+                                    <div className="mt-1 pt-2 border-t border-emerald-100 dark:border-emerald-900 space-y-1">
+                                      <div className="text-sm text-gray-700 dark:text-gray-200">
+                                        مقدار این دوره:&nbsp;
+                                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                          {formatNumber(summary.currentAmount)} ریال
+                                        </span>
+                                        <span className="text-xs text-gray-500">&nbsp;({summary.currentStagePct}% از مرحله {designPaymentPercentage}%)</span>
+                                      </div>
+                                      {summary.prevAmount > 0 && (
+                                        <div className="text-xs text-gray-500">
+                                          پرداخت‌شده از این مرحله در ماه‌های قبل:&nbsp;
+                                          <span className="text-orange-600 font-semibold">{formatNumber(summary.prevAmount)} ریال ({summary.prevStagePct}% از مرحله)</span>
+                                        </div>
+                                      )}
+                                      <div className="text-xs text-gray-500">
+                                        باقیمانده از مرحله {designPaymentPercentage}% برای ماه‌های بعد:&nbsp;
+                                        <span className={`font-semibold ${summary.pendingAmount === 0 ? 'text-green-600' : 'text-amber-600'}`}>
+                                          {formatNumber(summary.pendingAmount)} ریال ({summary.pendingStagePct}% از مرحله)
+                                        </span>
+                                        {summary.pendingAmount === 0 && <span className="text-green-600">&nbsp;— این مرحله با این پرداخت کامل می‌شود</span>}
+                                      </div>
+                                      {nextStagePct > 0 ? (
+                                        <div className="text-xs text-gray-500">
+                                          مرحله بعد:&nbsp;
+                                          <span className="font-semibold text-blue-600">{nextStagePct}%</span>
+                                          &nbsp;— دست‌نخورده می‌ماند و بعد از پرداخت همه موارد این مرحله، با همه تیک‌ها شروع می‌شود
+                                        </div>
+                                      ) : (
+                                        <div className="text-xs text-gray-500">
+                                          این آخرین مرحله پروژه است
+                                        </div>
+                                      )}
                                     </div>
                                   </>
                                 )}
                               </div>
-                            )}
+                              )
+                            })()}
                           </div>
                         )}
                       </div>

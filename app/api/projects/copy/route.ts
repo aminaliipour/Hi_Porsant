@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import dbConnect from "@/lib/db"
 import { Project, ProjectSection, ProjectIncome, DesignDetails } from "@/lib/models"
+import { DESIGN_FIELDS, getActiveDesignFields, computeNextDesignPaymentState } from "@/lib/design-payment"
 
 export async function POST(request: Request) {
   try {
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
 
     // کپی بخش‌های پروژه
     const sourceSections = await ProjectSection.find({ projectId: sourceProjectId }).lean() as any[]
+    // فیلدهای فعال طراحی (برای پیگیری پرداخت مرحله‌ای)
+    let activeDesignFields: string[] = DESIGN_FIELDS
 
     for (const section of sourceSections) {
       const newSection = new ProjectSection({
@@ -44,6 +47,10 @@ export async function POST(request: Request) {
       if (section.sectionName === "طراحی") {
         const sourceDetails = await DesignDetails.findOne({ sectionId: section._id }).lean() as any
         if (sourceDetails) {
+          const detailsObj = sourceDetails.details instanceof Map
+            ? Object.fromEntries(sourceDetails.details)
+            : (sourceDetails.details || {})
+          activeDesignFields = getActiveDesignFields(detailsObj)
           const newDetails = new DesignDetails({
             sectionId: newSection._id,
             details: sourceDetails.details,
@@ -70,8 +77,8 @@ export async function POST(request: Request) {
     const sourceIncome = await ProjectIncome.findOne({ projectId: sourceProjectId }).lean() as any
 
     if (sourceIncome) {
-      // محاسبه درصد تجمعی پرداخت شده
-      const paidSoFar = (sourceIncome.designPaidPercentage || 0) + (sourceIncome.designPaymentPercentage || 0)
+      // وضعیت پرداخت مرحله‌ای طراحی در ماه بعد
+      const next = computeNextDesignPaymentState(sourceIncome, activeDesignFields)
 
       // ایجاد درآمد جدید با همان تنظیمات اما با درصد پرداخت بروز شده
       const newIncome = new ProjectIncome({
@@ -99,8 +106,11 @@ export async function POST(request: Request) {
         details: sourceIncome.details || {},
         // بروزرسانی درصد دریافتی طراحی
         designPaymentEnabled: true,
-        designPaymentPercentage: 0,
-        designPaidPercentage: Math.min(100, paidSoFar),
+        designPaymentPercentage: next.designPaymentPercentage,
+        designPaidPercentage: next.designPaidPercentage,
+        designPaymentFields: next.designPaymentFields,
+        designPrevPaidFields: next.designPrevPaidFields,
+        designIsContinuation: true,
       })
       await newIncome.save()
     }

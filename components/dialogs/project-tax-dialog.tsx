@@ -81,11 +81,11 @@ export function ProjectTaxDialog({
           </div>
           {project?.totalIncome > 0 && (
             <div className="text-sm">
-              <p>درآمد کل پروژه: {formatNumber(project.totalIncome)} تومان</p>
+              <p>درآمد کل پروژه: {formatNumber(project.totalIncome)} ریال</p>
               <p className="mt-1">
                 مبلغ مالیات:{" "}
                 {formatNumber((project.totalIncome * Number(taxPercentage)) / 100)}{" "}
-                تومان
+                ریال
               </p>
             </div>
           )}

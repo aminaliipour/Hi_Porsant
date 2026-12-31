@@ -43,6 +43,8 @@ interface EmployeeSalaryDialogProps {
 
 export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeSalaryDialogProps) {
   const [assignments, setAssignments] = useState<UserAssignment[]>([])
+  // ردیف‌های اطلاعاتی طراحی (معوق به ماه بعد / پرداخت‌شده در ماه‌های قبل) برای فیش
+  const [designInfoAssignments, setDesignInfoAssignments] = useState<UserAssignment[]>([])
   const [baseSalaryAmount, setBaseSalaryAmount] = useState(133911989) // مقدار قابل تغییر حقوق پایه
   const [insuranceDeduction, setInsuranceDeduction] = useState(true) // کسر بیمه به صورت پیش‌فرض فعال
   const [salary, setSalary] = useState({
@@ -77,13 +79,19 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
       }
 
       // دریافت پورسانت‌ها فقط برای آرشیو فعال
-      let commissionsUrl = `/api/user-commissions/${employee._id}`
-      if (archiveId) commissionsUrl += `?archiveId=${archiveId}`
+      let commissionsUrl = `/api/user-commissions/${employee._id}?includeDesignPending=1`
+      if (archiveId) commissionsUrl += `&archiveId=${archiveId}`
       const commissionsResponse = await fetch(commissionsUrl)
       if (!commissionsResponse.ok) {
         throw new Error("خطا در دریافت پورسانت‌ها")
       }
-      const commissionsData = await commissionsResponse.json()
+      const allCommissionsData = await commissionsResponse.json()
+      // ردیف‌های طراحی که این ماه پرداخت نمی‌شوند فقط برای نمایش در فیش هستند
+      const isDesignInfoRow = (a: any) => a?.designPaymentStatus === 'pending' || a?.designPaymentStatus === 'paidBefore'
+      const commissionsData = Array.isArray(allCommissionsData)
+        ? allCommissionsData.filter((a: any) => !isDesignInfoRow(a))
+        : allCommissionsData
+      setDesignInfoAssignments(Array.isArray(allCommissionsData) ? allCommissionsData.filter(isDesignInfoRow) : [])
       if (Array.isArray(commissionsData)) {
         setAssignments(commissionsData)
 
@@ -749,6 +757,7 @@ export function EmployeeSalaryDialog({ employee, open, onOpenChange }: EmployeeS
             fullName={employee.fullName}
             position={employee.position}
             assignments={assignments.filter(assignment => assignment.isActive !== false)} // فقط پورسانت‌های فعال
+            designInfoAssignments={designInfoAssignments}
             totalCommission={totalCommission}
             baseSalary={salary.isPorsanti ? baseSalaryAmount : salary.baseSalary}
             additions={salary.additions}

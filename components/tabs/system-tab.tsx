@@ -565,7 +565,7 @@ export default function SystemTab() {
                   <div className="text-2xl font-bold text-yellow-500 mb-2">{expenseShare}%</div>
                   <div className="font-medium text-sm">{project.name}</div>
                   <div className="text-xs text-muted-foreground mt-2">
-                    {formatNumber(Math.round((getTotalSystemExpenses() * expenseShare) / 100))} تومان
+                    {formatNumber(Math.round((getTotalSystemExpenses() * expenseShare) / 100))} ریال
                   </div>
                 </div>
               )

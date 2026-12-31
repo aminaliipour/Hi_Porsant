@@ -82,7 +82,7 @@ export function DeductionsDialog({ deductions, onDeductionsChange, children }: D
               افزودن کسر
             </Button>
             <div className="text-sm text-gray-600">
-              مجموع: {totalDeductions.toLocaleString()} تومان
+              مجموع: {totalDeductions.toLocaleString()} ریال
             </div>
           </div>
 

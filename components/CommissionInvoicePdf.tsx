@@ -14,12 +14,17 @@ interface CommissionAssignment {
   fieldName?: string
   isActive?: boolean
   designPaymentPercentage?: number
+  designPaidPercentage?: number
+  designPaymentStatus?: 'current' | 'pending' | 'paidBefore'
+  designStageCommission?: number
 }
 
 interface CommissionInvoicePdfProps {
   fullName: string
   position?: string
   assignments: CommissionAssignment[]
+  // ردیف‌های طراحی که این ماه پرداخت نمی‌شوند (معوق / پرداخت‌شده قبلی) - فقط برای نمایش
+  designInfoAssignments?: CommissionAssignment[]
   totalCommission: number
   baseSalary?: number
   additions?: Array<{title: string, amount: number}>
@@ -37,6 +42,7 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
   fullName,
   position,
   assignments,
+  designInfoAssignments = [],
   totalCommission,
   baseSalary = 0,
   additions = [],
@@ -301,6 +307,78 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
     }
   }
 
+  // جدول وضعیت پرداخت مرحله‌ای طراحی (این ماه / ماه بعد / پرداخت‌شده قبلی)
+  const createDesignPaymentHtml = () => {
+    const rows = [
+      ...assignments.filter(a => a.sectionName === 'طراحی' && a.designPaymentStatus === 'current'),
+      ...designInfoAssignments,
+    ]
+    if (rows.length === 0) return ''
+
+    const byProject = rows.reduce((acc, r) => {
+      const key = r.projectName || 'نام پروژه مشخص نیست'
+      ;(acc[key] = acc[key] || []).push(r)
+      return acc
+    }, {} as Record<string, CommissionAssignment[]>)
+
+    const statusLabel: Record<string, { text: string, color: string }> = {
+      current: { text: 'پرداخت این ماه', color: '#047857' },
+      pending: { text: 'منتقل به ماه بعد', color: '#b45309' },
+      paidBefore: { text: 'پرداخت‌شده در ماه‌های قبل', color: '#6b7280' },
+    }
+    const order: Record<string, number> = { current: 0, pending: 1, paidBefore: 2 }
+    const cell = `padding: 5px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-family: 'Morabba', Arial, sans-serif;`
+
+    return `
+        <div style="margin-top: 15px;">
+          <h3 style="color: #58595B; font-size: 15px; margin-bottom: 10px; border-bottom: 2px solid #FBCC0A; padding-bottom: 2px; font-family: 'Morabba', Arial, sans-serif;">📐 وضعیت پرداخت مرحله‌ای طراحی</h3>
+          ${Object.entries(byProject).map(([projectName, items]) => {
+            const stagePct = items[0]?.designPaymentPercentage || 0
+            const paidPct = items[0]?.designPaidPercentage || 0
+            const sorted = [...items].sort((a, b) => (order[a.designPaymentStatus || 'current'] ?? 0) - (order[b.designPaymentStatus || 'current'] ?? 0))
+            const amountOf = (a: CommissionAssignment) => a.designPaymentStatus === 'current' ? a.commission : (a.designStageCommission || 0)
+            const sumBy = (st: string) => items.filter(a => (a.designPaymentStatus || 'current') === st).reduce((s, a) => s + amountOf(a), 0)
+            const pendingSum = sumBy('pending')
+            return `
+          <div style="margin-bottom: 10px;">
+            <div style="background: #f8f9fa; padding: 6px 10px; border-right: 3px solid #FBCC0A; font-size: 12px; color: #58595B; margin-bottom: 4px; font-family: 'Morabba', Arial, sans-serif;">
+              <b>${projectName}</b> — مرحله جاری: ${stagePct.toLocaleString('fa-IR')}٪ از کل پروژه
+              ${paidPct > 0 ? ` | مراحل قبلی تسویه‌شده: ${paidPct.toLocaleString('fa-IR')}٪` : ''}
+              | باقیمانده کل پروژه پس از این مرحله: ${Math.max(0, 100 - paidPct - stagePct).toLocaleString('fa-IR')}٪
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 10px; color: #58595B;">
+              <thead>
+                <tr style="background: #58595B; color: #FBCC0A;">
+                  <th style="${cell} width: 40%;">مورد طراحی</th>
+                  <th style="${cell} width: 15%;">درصد پورسانت</th>
+                  <th style="${cell} width: 25%;">وضعیت</th>
+                  <th style="${cell} width: 20%;">پورسانت (ریال)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted.map(a => {
+                  const st = statusLabel[a.designPaymentStatus || 'current']
+                  return `
+                <tr style="background: white;">
+                  <td style="${cell}">${a.fieldName || ''}</td>
+                  <td style="${cell}">${Number(a.weight || 0).toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪</td>
+                  <td style="${cell} color: ${st.color}; font-weight: bold;">${st.text}</td>
+                  <td style="${cell} color: ${st.color};">${amountOf(a).toLocaleString('fa-IR')}</td>
+                </tr>`
+                }).join('')}
+              </tbody>
+            </table>
+            <div style="font-size: 10px; color: #58595B; margin-top: 3px; font-family: 'Morabba', Arial, sans-serif;">
+              پرداخت این ماه: <b style="color: #047857;">${sumBy('current').toLocaleString('fa-IR')} ریال</b>
+              ${pendingSum > 0 ? ` | باقیمانده این مرحله برای ماه‌های بعد: <b style="color: #b45309;">${pendingSum.toLocaleString('fa-IR')} ریال</b>` : ' | این مرحله برای شما کامل پرداخت شده است'}
+              ${sumBy('paidBefore') > 0 ? ` | پرداخت‌شده در ماه‌های قبل: ${sumBy('paidBefore').toLocaleString('fa-IR')} ریال` : ''}
+            </div>
+          </div>`
+          }).join('')}
+        </div>
+    `
+  }
+
   const createPdfHtml = () => {
     const currentDate = new Date().toLocaleDateString('fa-IR', {
       year: 'numeric',
@@ -493,7 +571,7 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 600; font-family: 'Morabba', Arial, sans-serif;">${group.projectName}</td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 500; font-family: 'Morabba', Arial, sans-serif;">
                       ${group.sectionName}
-                      ${group.items[0]?.designPaymentPercentage ? `<br/><span style="font-size: 9px; color: #b45309; font-weight: 600;">(درصد دریافتی: ${group.items[0].designPaymentPercentage}%)</span>` : ''}
+                      ${group.items[0]?.designPaymentPercentage ? `<br/><span style="font-size: 9px; color: #b45309; font-weight: 600;">(مرحله ${group.items[0].designPaymentPercentage.toLocaleString('fa-IR')}٪ از کل پروژه${group.items[0].designPaidPercentage ? ` — ${group.items[0].designPaidPercentage.toLocaleString('fa-IR')}٪ قبلاً تسویه شده` : ''})</span>` : ''}
                     </td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: 500; font-family: 'Morabba', Arial, sans-serif; font-size: 10px;">${itemNames || 'آیتم‌های غیرفعال'}</td>
                     <td style="padding: 6px; border: 1px solid #58595B; text-align: center; vertical-align: middle; font-weight: bold; color: #2563eb; font-family: 'Morabba', Arial, sans-serif;">${totalCommission.toLocaleString('fa-IR')}</td>
@@ -518,6 +596,8 @@ export const CommissionInvoicePdf: React.FC<CommissionInvoicePdfProps> = ({
           </div>
           `}
         </div>
+
+        ${createDesignPaymentHtml()}
 
         <!-- فوتر -->
         <div style="margin-top: 20px; padding-top: 12px; border-top: 2px solid #FBCC0A; text-align: center; color: #58595B; font-size: 9px; font-family: 'Morabba', Arial, sans-serif;">

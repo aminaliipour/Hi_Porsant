@@ -17,6 +17,9 @@ export interface IProjectIncome extends Document {
   designPaymentEnabled?: boolean
   designPaymentPercentage?: number
   designPaidPercentage?: number
+  designPaymentFields?: string[] | null
+  designPrevPaidFields?: string[]
+  designIsContinuation?: boolean
   // مقادیر خام (قبل از کسر درصد سیستم)
   rawPurchaseProfit: number
   rawDesignProfit: number
@@ -50,6 +53,12 @@ const ProjectIncomeSchema: Schema = new Schema(
     designPaymentEnabled: { type: Boolean, default: false },
     designPaymentPercentage: { type: Number, default: 0 },
     designPaidPercentage: { type: Number, default: 0 },
+    // فیلدهای طراحی که این ماه پرداخت می‌شوند (null = همه فیلدهای فعال)
+    designPaymentFields: { type: [String], default: undefined },
+    // فیلدهای مرحله جاری که در ماه‌های قبل پرداخت شده‌اند
+    designPrevPaidFields: { type: [String], default: [] },
+    // پروژه کپی‌شده از ماه قبل
+    designIsContinuation: { type: Boolean, default: false },
     // مقادیر خام (قبل از کسر درصد سیستم)
     rawPurchaseProfit: { type: Number, default: 0 },
     rawDesignProfit: { type: Number, default: 0 },

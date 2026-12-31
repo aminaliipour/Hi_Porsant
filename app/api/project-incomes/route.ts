@@ -79,6 +79,9 @@ export async function GET(request: Request) {
         designPaymentEnabled: (income as any).designPaymentEnabled || false,
         designPaymentPercentage: (income as any).designPaymentPercentage || 0,
         designPaidPercentage: (income as any).designPaidPercentage || 0,
+        designPaymentFields: Array.isArray((income as any).designPaymentFields) ? (income as any).designPaymentFields : null,
+        designPrevPaidFields: (income as any).designPrevPaidFields || [],
+        designIsContinuation: (income as any).designIsContinuation || false,
       }
       
       // لاگ اضافی برای بررسی Map transformations
@@ -188,6 +191,12 @@ export async function POST(request: Request) {
       if (body.designPaidPercentage !== undefined) {
         ;(existingIncome as any).designPaidPercentage = body.designPaidPercentage
       }
+      if (body.designPaymentFields !== undefined) {
+        ;(existingIncome as any).designPaymentFields = Array.isArray(body.designPaymentFields) ? body.designPaymentFields : undefined
+      }
+      if (body.designPrevPaidFields !== undefined) {
+        ;(existingIncome as any).designPrevPaidFields = body.designPrevPaidFields || []
+      }
       const savedIncome = await existingIncome.save()
       console.log("🔥 SAVED income with itemCalculationType:", savedIncome.itemCalculationType)
       console.log("🔥 SAVED income with itemFixedValues:", savedIncome.itemFixedValues)
@@ -235,6 +244,8 @@ export async function POST(request: Request) {
         designPaymentEnabled: body.designPaymentEnabled || false,
         designPaymentPercentage: body.designPaymentPercentage || 0,
         designPaidPercentage: body.designPaidPercentage || 0,
+        designPaymentFields: Array.isArray(body.designPaymentFields) ? body.designPaymentFields : undefined,
+        designPrevPaidFields: body.designPrevPaidFields || [],
       })
 
       const savedIncome = await income.save()

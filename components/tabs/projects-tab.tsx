@@ -635,8 +635,10 @@ export default function ProjectsTab() {
             const incomeData = projectIncomeMap[project._id]
             const hasDesignPayment = incomeData?.designPaymentEnabled
             const paidPct = incomeData?.designPaidPercentage || 0
-            const remainingPct = Math.max(0, 100 - paidPct - (incomeData?.designPaymentPercentage || 0))
-            const isCopied = hasDesignPayment && paidPct > 0
+            const stagePct = incomeData?.designPaymentPercentage || 0
+            const prevPaidCount = (incomeData?.designPrevPaidFields || []).length
+            const remainingPct = Math.max(0, 100 - paidPct)
+            const isCopied = hasDesignPayment && (paidPct > 0 || !!incomeData?.designIsContinuation)
             return (
             <Card key={project._id} className={`overflow-hidden text-sm ${
               isCopied
@@ -664,7 +666,9 @@ export default function ProjectsTab() {
                         <span className={`text-xs font-semibold mt-0.5 ${
                           isCopied ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                         }`}>
-                          {isCopied ? `درصد دریافتی — باقیمانده: ${remainingPct}%` : 'درصد دریافتی فعال'}
+                          {isCopied
+                            ? `مرحله ${stagePct}% — ${prevPaidCount > 0 ? `${prevPaidCount} مورد قبلاً پرداخت شده` : 'شروع مرحله'} | باقیمانده کل: ${remainingPct}%`
+                            : 'درصد دریافتی فعال'}
                         </span>
                       )}
                     </div>
